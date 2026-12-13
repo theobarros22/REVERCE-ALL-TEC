@@ -16,6 +16,6 @@ Um segundo agente clonou a branch `main` no mesmo PC Windows x64 e testou o comm
 
 1. Execute o piloto de mídia em gravações autorizadas independentes. Inclua mudança de ângulo, áudio ausente ou ambíguo e deriva. Compare busca visual e busca com áudio nos mesmos cortes e registre recusas. Até essa validação, use a busca visual para sugerir a fonte do corte e mantenha revisão humana para sugestões de alinhamento.
 2. Meça a precisão do caminho de cor escolhido em cada formato de entrega, incluindo a profundidade efetiva. Use as tolerâncias e a comparação propostas no [plano de implementação](PLANO-IMPLEMENTACAO.md).
-3. Se o agente precisar do REA como ferramenta nativa do seu próprio cliente MCP, repita o teste do mesmo procedimento nesse cliente. O reteste confirmou o servidor iniciado pelo laboratório. Uma instalação em outro PC e a verificação do ZIP original do Ghidra também seguem pendentes. O reteste usou a instalação existente.
+3. O teste do mesmo procedimento no cliente externo foi concluído no [Claude Code via MCP](CLAUDE-MCP.md). Uma instalação em outro PC e a verificação do ZIP original do Ghidra também seguem pendentes. O reteste usou a instalação existente.
 
 Os logs de comandos, códigos de saída e arquivos de evidência ficam na cópia local de validação. O procedimento está no [prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md).

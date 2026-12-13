@@ -47,7 +47,7 @@ Para usar uma instalação compatível já existente, defina `REA_ROOT` com o ca
 node .\node_modules\rea-agents\scripts\rea.mjs setup
 ```
 
-Para registro manual em um cliente com suporte a stdio, use como comando o caminho absoluto de `node.exe`. Passe dois argumentos separados, o caminho absoluto de `scripts/rea.mjs` dentro do pacote e `mcp`. Configure as variáveis de ambiente necessárias no processo do servidor. Não coloque segredos em arquivos versionados. O cliente do laboratório e o servidor do agente podem ser processos distintos. Teste a mesma amostra em ambos.
+Para registro manual em um cliente com suporte a stdio, use como comando o caminho absoluto de `node.exe`. Passe dois argumentos separados, o caminho absoluto de `scripts/rea.mjs` dentro do pacote e `mcp`. Configure as variáveis de ambiente necessárias no processo do servidor. Não coloque segredos em arquivos versionados. O cliente do laboratório e o servidor do agente podem ser processos distintos. Teste a mesma amostra em ambos. Consulte [o procedimento validado no Claude Code](CLAUDE-MCP.md).
 
 ## 3. Ative o Ghidra
 
