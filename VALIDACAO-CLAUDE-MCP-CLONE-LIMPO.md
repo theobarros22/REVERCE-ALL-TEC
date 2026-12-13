@@ -46,3 +46,14 @@ Após autenticar o perfil isolado com `claude auth login`, a primeira sessão re
 No reteste, o Claude Code 2.1.346 com `claude-haiku-5-5` conectou o REA 7.0.0 com `source: user`. O log registrou `WaitForMcpServers`, `open_binary` identificando PE x86_64, `procedure_pseudo_code` retornando `return a + b;` pelo Ghidra 12.2 e `close_binary` respondendo `{"result":null}`. O resultado final foi `subtype: success`, `is_error: false` e **código de saída 0**. A resposta final foi entregue sem HTTP 400, e o SHA-256 antes e depois coincidiu com o da tabela acima.
 
 `CLAUDE_CONFIG_DIR` serviu apenas para selecionar o perfil isolado. A sessão tomou o registro permanente e `ENABLE_TOOL_SEARCH=false` do perfil, sem exportar essa opção no terminal e sem usar `--settings` ou `--mcp-config`.
+
+## Reprodução do prompt atualizado em outro clone e perfil novo
+
+Base testada: `4edc76d3f3b0232652eba87f1e437623a7dcf5e0`, em um clone novo da `main`, inicialmente limpo. A verificação cobre especificamente o REA no Claude Code.
+
+- O diretório isolado selecionado com `CLAUDE_CONFIG_DIR` começou vazio. A consulta `claude mcp get rea` confirmou a ausência do servidor, e `claude auth status` saiu com código 1 antes de qualquer configuração. Nenhum arquivo de autenticação ou configuração de outro perfil foi copiado.
+- O pacote `rea-agents@7.0.0` foi instalado em um prefixo novo com `--ignore-scripts --no-package-lock --no-audit --no-fund`. A instalação aproveitou o cache local do npm. O executável do Claude Code, Node, JDK, Ghidra e compilador já existiam na máquina.
+- O registro via `claude mcp add-json --scope user rea -` e `env.ENABLE_TOOL_SEARCH = "false"` foram gravados apenas no perfil novo.
+- Uma amostra PE x86_64 foi recompilada a partir do C do guia com `gcc -g -O0` para reproduzir `soma_rea`. Ela não foi executada.
+
+A primeira execução repetiu o comando do prompt com `--tools WaitForMcpServers`. O log identificou o REA como `connected` com `source: user`, mas a sessão terminou com código **1** e `Not logged in · Please run /login` antes das três chamadas. O SHA-256 permaneceu `4068d203cc2b83a1f2c0fa3226b901fb228f59e0109f2abf30e786f6070aeca1`. A validação da versão atualizada do prompt aguarda o login nesse perfil e uma sessão nova. O código 0 da seção anterior se refere ao outro perfil já autenticado.
