@@ -68,7 +68,32 @@ Para comprovar o registro permanente, repita o teste de `soma_rea` na nova sess�
 
 Em 13/12/2026, uma nova sessão do Claude Code 2.1.346 em um clone limpo carregou `rea` com `status: connected` e `source: user`, usando o registro permanente existente. O modelo foi `claude-haiku-5-5`. O REA 7.0.0 identificou a amostra PE x86_64, o Ghidra 12.2 decompilou `soma_rea` como `return param_1 + param_2;` e `close_binary` respondeu com `{"result":null}`, sem erro MCP. O SHA-256 antes e depois foi `3d7ef36283a065e2e14a1b258a9763686e605b9242c5f1ac3183acff5a1129af`.
 
-O registro permanente e o teste de decompilação passaram. Após receber as três respostas MCP, o Claude Code reportou HTTP 400 (`Invalid request body: data did not match any variant of untagged enum MessageContent`) e saiu com código 1. A resposta final do modelo permanece pendente no modo automatizado com o registro permanente. O ensaio isolado descrito abaixo saiu com código zero.
+O registro permanente e o teste de decompilação passaram. Após receber as três respostas MCP, o Claude Code reportou HTTP 400 (`Invalid request body: data did not match any variant of untagged enum MessageContent`) e saiu com código 1. O reteste abaixo resolveu a falha neste ambiente. O ensaio isolado descrito abaixo saiu com código zero.
+
+### HTTP 400 ao usar o registro permanente
+
+Se o Claude Code retornar HTTP 400 com `Invalid request body: data did not match any variant of untagged enum MessageContent`, repita o teste em uma nova sessão com `ENABLE_TOOL_SEARCH=false`. Essa opção carrega as ferramentas MCP diretamente. O teste usa o REA já registrado no escopo do usuário. [Descoberta de ferramentas MCP em gateways](https://code.claude.com/docs/en/mcp#tool-search-through-an-llm-gateway).
+
+Execute em uma janela dedicada do PowerShell. Aponte `$amostra` para seu executável sintético.
+
+~~~powershell
+$amostra = (Resolve-Path ./tmp/amostras/hello.exe).Path
+$antes = (Get-FileHash -Algorithm SHA256 $amostra).Hash
+$env:ENABLE_TOOL_SEARCH = 'false'
+$env:MCP_TOOL_TIMEOUT = '450000'
+$env:DISABLE_NONESSENTIAL_MODEL_CALLS = '1'
+$prompt = "Use apenas o REA MCP para analisar estaticamente $amostra. Chame open_binary com provider_id ghidra, depois procedure_pseudo_code para soma_rea com detail complete e por fim close_binary. Informe o retorno observado e o resultado do fechamento. Não execute a amostra."
+claude -p $prompt --model haiku --tools '' `
+    --allowedTools 'mcp__rea__open_binary,mcp__rea__procedure_pseudo_code,mcp__rea__close_binary' `
+    --max-turns 7 --output-format stream-json --verbose --no-session-persistence > ./tmp/claude-rea-reteste.jsonl
+$codigo = $LASTEXITCODE
+$depois = (Get-FileHash -Algorithm SHA256 $amostra).Hash
+"exit=$codigo sha256_before=$antes sha256_after=$depois"
+~~~
+
+Em 13/12/2026, o reteste com Claude Code 2.1.346 e `claude-haiku-5-5` terminou com código **0**, com `rea` conectado a partir de `source: user`. O log mostrou `open_binary`, `procedure_pseudo_code` retornando `return param_1 + param_2;` e `close_binary` concluído. O modelo entregou a resposta final, sem HTTP 400, e o SHA-256 da amostra permaneceu igual ao registrado acima. O laboratório também usou `--settings` com `{"disableAllHooks":true}` para isolar o teste de hooks locais.
+
+Uma tentativa anterior com `--thinking disabled` e `MAX_THINKING_TOKENS=0` ainda recebeu HTTP 400. A desativação da descoberta é a configuração validada neste ambiente. O log não identifica qual campo específico o gateway rejeitou.
 
 ## Resultado deste PC
 
