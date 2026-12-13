@@ -31,11 +31,13 @@ Branch de referência: main.
 
    $amostra = (Resolve-Path ./tmp/amostras/hello.exe).Path
    $antes = (Get-FileHash -Algorithm SHA256 $amostra).Hash
-   $prompt = "Use apenas o REA MCP para analisar estaticamente $amostra. Chame open_binary com provider_id ghidra, depois procedure_pseudo_code para soma_rea com detail complete e por fim close_binary. Após receber os três resultados, informe o retorno observado e o resultado do fechamento. Não execute a amostra."
-   claude -p $prompt --model haiku --tools '' --allowedTools 'mcp__rea__open_binary,mcp__rea__procedure_pseudo_code,mcp__rea__close_binary' --max-turns 7 --output-format stream-json --verbose --no-session-persistence > ./tmp/claude-rea-permanente.jsonl
+   $prompt = "Antes de analisar $amostra, use WaitForMcpServers se o REA estiver pendente e aguarde rea ficar conectado. Se o REA não conectar, informe a falha e encerre o teste. Depois, use apenas o REA MCP para análise estática. Chame open_binary com provider_id ghidra, depois procedure_pseudo_code para soma_rea com detail complete e por fim close_binary. Após receber os três resultados, informe o retorno observado e o resultado do fechamento. Não execute a amostra."
+   claude -p $prompt --model haiku --tools WaitForMcpServers --allowedTools 'mcp__rea__open_binary,mcp__rea__procedure_pseudo_code,mcp__rea__close_binary' --max-turns 7 --output-format stream-json --verbose --no-session-persistence > ./tmp/claude-rea-permanente.jsonl
    $codigo = $LASTEXITCODE
    $depois = (Get-FileHash -Algorithm SHA256 $amostra).Hash
    "exit=$codigo sha256_before=$antes sha256_after=$depois"
+
+   No JSONL, confirme a conexão do REA no escopo de usuário. Se o estado inicial for pending, confira a espera pela conexão antes de open_binary. Verifique as chamadas MCP na ordem open_binary, procedure_pseudo_code e close_binary e confira a resposta de cada uma. Código 0 sem as três chamadas é teste inconclusivo. Se isso ocorrer, abra outra sessão e repita com a espera habilitada.
 
    Declare aprovação apenas se o código for 0, os hashes coincidirem, o log mostrar rea com status connected e source user, e as respostas das três chamadas MCP confirmarem a abertura, uma instrução de retorno que some os dois parâmetros (por exemplo, return param_1 + param_2; ou return a + b;) e o fechamento. Confirme também a resposta final do Claude sem erro. Registre o código real e preserve o log local se o teste falhar. A validação de referência usou Claude Code 2.1.346, claude-haiku-5-5, REA 7.0.0 e Ghidra 12.2 e terminou com código 0.
 
