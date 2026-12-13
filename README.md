@@ -2,7 +2,7 @@
 
 **Laboratório de engenharia reversa aplicada para agentes de IA.** Parta de uma pergunta sobre um comportamento, identifique o que é verificável e deixe um teste reproduzível para quem vai implementar.
 
-[Instalação e diagnóstico](INSTALACAO.md) · [Habilidade portátil](skills/engenharia-reversa-aplicada/SKILL.md) · [Guia dos motores](MOTORES.md) · [Instrução para o agente](AGENTS.md) · [Prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md) · [Plano de implementação](PLANO-IMPLEMENTACAO.md)
+[Instalação e diagnóstico](INSTALACAO.md) · [Habilidade portátil](skills/engenharia-reversa-aplicada/SKILL.md) · [Guia dos motores](MOTORES.md) · [Instrução para o agente](AGENTS.md) · [Prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md) · [Plano de implementação](PLANO-IMPLEMENTACAO.md) · [Validação em clone limpo](VALIDACAO-INSTALACAO.md)
 
 ## Comece em três passos
 
