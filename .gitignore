@@ -1,0 +1,13 @@
+# Somente fontes. Dados de pesquisa ficam fora do controle de versão.
+/resultados/
+/tmp/
+/tools/
+/node_modules/
+__pycache__/
+*.pyc
+*.local
+*.rea
+*.jar
+.env*
+*.log
+package-lock.json
