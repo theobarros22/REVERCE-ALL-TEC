@@ -95,6 +95,22 @@ Em 13/12/2026, o reteste com Claude Code 2.1.346 e `claude-haiku-5-5` terminou c
 
 Uma tentativa anterior com `--thinking disabled` e `MAX_THINKING_TOKENS=0` ainda recebeu HTTP 400. A desativação da descoberta é a configuração validada neste ambiente. O log não identifica qual campo específico o gateway rejeitou.
 
+### Ajuste permanente no perfil do Claude Code
+
+Para aplicar o ajuste às novas sessões, adicione `ENABLE_TOOL_SEARCH` ao objeto `env` do arquivo `%USERPROFILE%\.claude\settings.json`. Preserve as demais chaves do arquivo e do objeto `env`. O valor é uma string.
+
+~~~json
+{
+  "env": {
+    "ENABLE_TOOL_SEARCH": "false"
+  }
+}
+~~~
+
+Abra uma nova sessão e repita o teste de `soma_rea`. Com o ajuste no perfil, as três atribuições `$env:` do exemplo anterior podem ser omitidas. As ferramentas MCP são carregadas diretamente em todos os projetos que usam esse perfil. Para restaurar a descoberta padrão, remova a chave `ENABLE_TOOL_SEARCH` de `env` e abra outra sessão. [Configuração da descoberta de ferramentas](https://code.claude.com/docs/en/mcp#configure-tool-search).
+
+Em 13/12/2026, uma nova sessão em clone limpo usou o ajuste do perfil e carregou o REA com `status: connected` e `source: user`. O teste rodou sem exportar variáveis no terminal e sem arquivo de configuração extra. O Claude Code 2.1.346, com `claude-haiku-5-5`, encerrou com código **0**. As três chamadas MCP foram confirmadas, o retorno observado foi `return param_1 + param_2;`, o binário foi fechado e o SHA-256 permaneceu igual.
+
 ## Resultado deste PC
 
 Claude Code 2.1.346 registrou o servidor `rea` como conectado. A tentativa inicial com Sonnet recebeu HTTP 503 do gateway por falta de cota disponível antes de chamar ferramentas. Uma nova sessão com o Haiku (`--model haiku`, resolvido como `claude-haiku-5-5`) concluiu com código zero.
