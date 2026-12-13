@@ -28,3 +28,13 @@ SHA-256 da amostra compilada antes e depois do teste
 ~~~
 
 A compilação com símbolos preservou os nomes `a` e `b` no pseudocódigo. A função soma os mesmos dois parâmetros da amostra anterior. O clone novo validou o reaproveitamento de um perfil do Claude Code já configurado. Cada máquina que ainda não tem esse perfil deve aplicar a configuração permanente conforme o guia.
+
+## Reteste com perfil novo do Claude Code
+
+Em 13/12/2026, o teste foi repetido no mesmo clone com um diretório vazio de perfil, selecionado por `CLAUDE_CONFIG_DIR`. No início, `settings.json` estava ausente e `claude mcp get rea` informou que o servidor não existia. Nenhuma credencial do perfil anterior foi transferida.
+
+- A instalação de `rea-agents@7.0.0` foi feita em um prefixo npm novo, com `--ignore-scripts --no-package-lock --no-audit --no-fund`, e saiu com código 0. O Node usado para rodar o REA foi o 24.22.1. Claude Code, Node compatível, JDK e Ghidra foram reaproveitados como dependências da máquina.
+- O servidor foi registrado no escopo de usuário do perfil novo com `claude mcp add-json --scope user rea -`. O `settings.json` isolado recebeu `env.ENABLE_TOOL_SEARCH` com o valor `"false"`. A variável não foi exportada no processo do terminal.
+- A nova sessão apresentou `rea` com `source: user` e `status: pending`. Ela encerrou com código **1** e a mensagem `Not logged in · Please run /login`, antes de chamar as ferramentas MCP. O SHA-256 da amostra permaneceu igual. O resultado de código 0 da seção anterior se refere ao perfil previamente autenticado.
+
+Para concluir esse reteste, mantenha `CLAUDE_CONFIG_DIR` apontando para o perfil novo e execute `claude auth login`. Confirme código 0 com `claude auth status` e repita os comandos do [prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md) nesse perfil.
