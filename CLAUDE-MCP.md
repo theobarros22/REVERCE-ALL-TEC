@@ -43,6 +43,33 @@ int main(int argc, char **argv) {
 5. Peça ao Claude para chamar `open_binary` com o caminho absoluto do executável e `provider_id: ghidra`, depois `procedure_pseudo_code` com `procedure: soma_rea` e `detail: complete`. Encerre com `close_binary`. O artefato é analisado estaticamente. Faça os testes nativos pesados em sequência.
 6. Para coletar evidência em automação, use `-p --output-format stream-json --verbose` e guarde o resultado localmente. Confirme o evento MCP conectado, a resposta real da ferramenta com pseudocódigo e o fechamento. O texto final do modelo por si só é insuficiente. O código de saída e os hashes complementam a evidência. [Referência da CLI](https://code.claude.com/docs/en/cli-reference).
 
+## Registro permanente no perfil do Claude Code
+
+Confira primeiro se já existe uma entrada no escopo de usuário.
+
+~~~powershell
+claude mcp get rea
+~~~
+
+Se já estiver registrada no escopo de usuário e apontar para uma instalação funcional, reaproveite a entrada. Se ainda não existir, salve o JSON da seção anterior e registre apenas o objeto do servidor usando o PowerShell.
+
+~~~powershell
+$config = Get-Content -Raw ./tmp/claude-mcp/mcp.json | ConvertFrom-Json
+$config.mcpServers.rea | ConvertTo-Json -Depth 8 -Compress |
+    claude mcp add-json --scope user rea -
+claude mcp get rea
+~~~
+
+Abra uma nova sessão com `claude` e confira `rea` em `/mcp`. Use uma pasta de trabalho confiável. O escopo de usuário disponibiliza o servidor para seus projetos nesse perfil. Um registro de maior precedência com o mesmo nome pode prevalecer. [Escopos MCP no Claude Code](https://code.claude.com/docs/en/mcp#user-scope).
+
+Para comprovar o registro permanente, repita o teste de `soma_rea` na nova sessão sem fornecer `--mcp-config` ou `--strict-mcp-config`. No registro estruturado, valide a conexão, as respostas das três ferramentas e o SHA-256 da amostra.
+
+### Reteste com o registro permanente
+
+Em 13/12/2026, uma nova sessão do Claude Code 2.1.346 em um clone limpo carregou `rea` com `status: connected` e `source: user`, usando o registro permanente existente. O modelo foi `claude-haiku-5-5`. O REA 7.0.0 identificou a amostra PE x86_64, o Ghidra 12.2 decompilou `soma_rea` como `return param_1 + param_2;` e `close_binary` respondeu com `{"result":null}`, sem erro MCP. O SHA-256 antes e depois foi `3d7ef36283a065e2e14a1b258a9763686e605b9242c5f1ac3183acff5a1129af`.
+
+O registro permanente e o teste de decompilação passaram. Após receber as três respostas MCP, o Claude Code reportou HTTP 400 (`Invalid request body: data did not match any variant of untagged enum MessageContent`) e saiu com código 1. A resposta final do modelo permanece pendente no modo automatizado com o registro permanente. O ensaio isolado descrito abaixo saiu com código zero.
+
 ## Resultado deste PC
 
 Claude Code 2.1.346 registrou o servidor `rea` como conectado. A tentativa inicial com Sonnet recebeu HTTP 503 do gateway por falta de cota disponível antes de chamar ferramentas. Uma nova sessão com o Haiku (`--model haiku`, resolvido como `claude-haiku-5-5`) concluiu com código zero.
