@@ -1,0 +1,30 @@
+# Validação independente do REA permanente no Claude Code
+
+Em 13/12/2026, um novo clone da `main` no commit `59c0012c610980bb82b0c8ee8167fce65111947b` foi usado para executar os passos do Claude Code do [prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md). O clone começou com o estado do Git limpo. Este relatório cobre o teste nativo `soma_rea`.
+
+## Ambiente e reprodução
+
+- Windows x64 com PowerShell, Claude Code 2.1.346, modelo `claude-haiku-5-5`, REA 7.0.0 e Ghidra 12.2.
+- `claude mcp get rea` identificou o servidor no escopo do usuário. `env.ENABLE_TOOL_SEARCH` tinha o valor `"false"` no arquivo de configurações do perfil. A variável estava ausente no processo do terminal.
+- O executável foi compilado a partir do C do [guia MCP](CLAUDE-MCP.md) com `gcc -g -O0 tmp/amostras/soma.c -o tmp/amostras/soma.exe`. Nesta máquina, o comando `gcc` apontava para Clang 23.1.4 no alvo `x86_64-w64-windows-gnu`. O compilador saiu com código 0.
+- O teste lançou uma sessão nova com os parâmetros do prompt, sem arquivo MCP do projeto, sem `--mcp-config`, sem `--settings` e sem executar a amostra. O log estruturado foi guardado localmente em `tmp/claude-rea-permanente.jsonl`.
+
+## Resultado observado
+
+| Verificação | Resultado |
+| --- | --- |
+| Inicialização do MCP | `rea` conectado, `source: user` |
+| `open_binary` | Amostra PE x86_64 aberta |
+| `procedure_pseudo_code` | Ghidra retornou `return a + b;` |
+| `close_binary` | Resposta `{"result":null}`, sem erro MCP |
+| Resultado final do Claude Code | `subtype: success`, `is_error: false`, resposta final entregue e código de saída **0** |
+| Integridade da amostra | SHA-256 igual antes e depois |
+| HTTP 400 | Ausente nesta execução |
+
+SHA-256 da amostra compilada antes e depois do teste
+
+~~~text
+518e9e88c19a3ff2c8e7fab6a88e6d5a300a8b747b511e4f0b323a119c5202e8
+~~~
+
+A compilação com símbolos preservou os nomes `a` e `b` no pseudocódigo. A função soma os mesmos dois parâmetros da amostra anterior. O clone novo validou o reaproveitamento de um perfil do Claude Code já configurado. Cada máquina que ainda não tem esse perfil deve aplicar a configuração permanente conforme o guia.
