@@ -37,4 +37,12 @@ Em 13/12/2026, o teste foi repetido no mesmo clone com um diretório vazio de pe
 - O servidor foi registrado no escopo de usuário do perfil novo com `claude mcp add-json --scope user rea -`. O `settings.json` isolado recebeu `env.ENABLE_TOOL_SEARCH` com o valor `"false"`. A variável não foi exportada no processo do terminal.
 - A nova sessão apresentou `rea` com `source: user` e `status: pending`. Ela encerrou com código **1** e a mensagem `Not logged in · Please run /login`, antes de chamar as ferramentas MCP. O SHA-256 da amostra permaneceu igual. O resultado de código 0 da seção anterior se refere ao perfil previamente autenticado.
 
-Para concluir esse reteste, mantenha `CLAUDE_CONFIG_DIR` apontando para o perfil novo e execute `claude auth login`. Confirme código 0 com `claude auth status` e repita os comandos do [prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md) nesse perfil.
+Para reproduzir a autenticação inicial, mantenha `CLAUDE_CONFIG_DIR` apontando para o perfil novo e execute `claude auth login`. Confirme código 0 com `claude auth status` e repita os comandos do [prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md) nesse perfil.
+
+### Resultado após o login
+
+Após autenticar o perfil isolado com `claude auth login`, a primeira sessão respondeu antes de o servidor MCP ficar disponível. Ela retornou código 0 sem executar as ferramentas e foi descartada como validação. Em uma nova sessão, o agente pôde aguardar a conexão dando acesso ao recurso nativo `WaitForMcpServers` com `--tools WaitForMcpServers` e instruindo o modelo a esperar caso o servidor aparecesse como pendente.
+
+No reteste, o Claude Code 2.1.346 com `claude-haiku-5-5` conectou o REA 7.0.0 com `source: user`. O log registrou `WaitForMcpServers`, `open_binary` identificando PE x86_64, `procedure_pseudo_code` retornando `return a + b;` pelo Ghidra 12.2 e `close_binary` respondendo `{"result":null}`. O resultado final foi `subtype: success`, `is_error: false` e **código de saída 0**. A resposta final foi entregue sem HTTP 400, e o SHA-256 antes e depois coincidiu com o da tabela acima.
+
+`CLAUDE_CONFIG_DIR` serviu apenas para selecionar o perfil isolado. A sessão tomou o registro permanente e `ENABLE_TOOL_SEARCH=false` do perfil, sem exportar essa opção no terminal e sem usar `--settings` ou `--mcp-config`.
