@@ -158,6 +158,30 @@ class Software(unittest.TestCase):
             with self.assertRaises(ValueError):
                 comparar.comparar(a,b)
 
+    def test_comparar_conteudo(self):
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            a,b = Path(td)/"a",Path(td)/"b"
+            for d,conteudo in ((a,b"const x=1"),(b,b"const x=2")):
+                d.mkdir()
+                estudo.save(d/"inventario.json",dict(
+                    membros={"app.js":len(conteudo),"sem_hash.js":4},
+                    origens={"fonte_000.js":dict(origem="app.js",
+                        sha256=hashlib.sha256(conteudo).hexdigest())}))
+                estudo.save(d/"resumo.json",dict(tipo="site",sha256=d.name,
+                    fontes=["app.js"],evidencias=[],
+                    inventario_sha256=estudo.sha(d/"inventario.json")))
+            r=comparar.comparar(a,b)
+            self.assertEqual(r["alterados"],["app.js"])
+            self.assertEqual(r["conteudo_alterado"],["app.js"])
+            self.assertEqual(r["conteudo_comparado"],["app.js"])
+            self.assertEqual(r["sem_hash_comum"],["sem_hash.js"])
+            self.assertEqual(comparar.comparar(a,a)["alterados"],[])
+            resumo=json.loads((b/"resumo.json").read_text("utf8"))
+            resumo["sha256"]="a"
+            (b/"resumo.json").write_text(json.dumps(resumo),encoding="utf8")
+            with self.assertRaisesRegex(ValueError,"Inventários divergentes"):
+                comparar.comparar(a,b)
+
     def test_xml(self):
         with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
             arq=Path(td)/"teste.xml"

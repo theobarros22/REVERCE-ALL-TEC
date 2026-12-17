@@ -22,21 +22,26 @@ def carregar(d):
     for pkg in info.get("pacotes",[]):
         for c in pkg["componentes"]:
             members[c["componente"]] = c["sha256"]
-    return r,members
+    return r,members,{v["origem"]:v["sha256"] for v in info.get("origens",{}).values()}
 
 
 def comparar(esq,dir_):
-    a,x = carregar(esq)
-    b,y = carregar(dir_)
+    a,x,hx = carregar(esq)
+    b,y,hy = carregar(dir_)
     if a["tipo"]!=b["tipo"] or a["tipo"]=="diagnostico":
         raise ValueError("Selecione dois estudos do mesmo formato")
-    if a["sha256"]==b["sha256"] and x!=y:
+    if a["sha256"]==b["sha256"] and (x!=y or any(hx[k]!=hy[k] for k in hx.keys()&hy.keys())):
         raise ValueError("Inventários divergentes para o mesmo arquivo")
+    comuns = hx.keys()&hy.keys()
+    conteudo_alterado = {k for k in comuns if hx[k]!=hy[k]}
     return dict(tipo=a["tipo"],originais_iguais=a["sha256"]==b["sha256"],
                 mesma_selecao=a["fontes"]==b["fontes"],inventario_comparavel=bool(x and y),
                 adicionados=sorted(y.keys()-x.keys()),removidos=sorted(x.keys()-y.keys()),
-                alterados=sorted(k for k in x.keys()&y.keys() if x[k]!=y[k]),
-                limite="ZIP e ASAR comparam nomes e tamanhos. PKG compara SHA-256 dos payloads. Nenhum resultado confirma comportamento.")
+                alterados=sorted(k for k in x.keys()&y.keys() if x[k]!=y[k] or k in conteudo_alterado),
+                conteudo_comparado=sorted(comuns),
+                conteudo_alterado=sorted(conteudo_alterado),
+                sem_hash_comum=sorted((x.keys()&y.keys())-comuns),
+                limite="ZIP e ASAR comparam nomes e tamanhos, com SHA-256 adicional nas fontes registradas em ambos os estudos. PKG compara SHA-256 dos payloads. Nenhum resultado confirma comportamento.")
 
 
 if __name__=="__main__":
