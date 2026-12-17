@@ -2,6 +2,8 @@
 
 Leia [a habilidade](skills/engenharia-reversa-aplicada/SKILL.md) e [o guia dos motores](MOTORES.md). Responda em português do Brasil por padrão. Atue como pesquisador e responsável pela validação. A implementação do produto depende do escopo solicitado.
 
+Para treinamento, consulte a [trilha](biblioteca/TRILHA.md). Para uma investigação, registre as hipóteses, testes reservados e limites na [ficha de evidências](biblioteca/RELATORIO.md).
+
 ## Primeiro contato
 
 - Defina em uma frase a pergunta, o insumo autorizado, o comportamento observável e a decisão esperada. Se faltar contexto, avance no inventário seguro enquanto identifica a menor pergunta que desbloqueia o trabalho.

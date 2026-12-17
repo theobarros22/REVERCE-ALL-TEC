@@ -12,6 +12,8 @@ import zipfile
 import zlib
 from pathlib import Path
 
+from biblioteca.test_exportar import Exportacao
+
 import estudo
 import comparar
 import pacote

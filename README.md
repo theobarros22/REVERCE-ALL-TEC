@@ -4,6 +4,12 @@
 
 [Instalação e diagnóstico](INSTALACAO.md) · [Habilidade portátil](skills/engenharia-reversa-aplicada/SKILL.md) · [Guia dos motores](MOTORES.md) · [Instrução para o agente](AGENTS.md) · [Prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md) · [Plano de implementação](PLANO-IMPLEMENTACAO.md) · [Validação em clone limpo](VALIDACAO-INSTALACAO.md)
 
+## Biblioteca de engenharia reversa
+
+[Comece aqui](biblioteca/) · [Trilha de estudos](biblioteca/TRILHA.md) · [Laboratório CSV](biblioteca/LAB.md) · [Ferramentas, livros e artigos](biblioteca/FONTES.md) · [Roteiro para agentes](biblioteca/AGENTES.md)
+
+Estude uma função, registre evidências e teste uma explicação alternativa. O exercício de exportação faz parte da suíte local e dispensa instalação do REA.
+
 ## Comece em três passos
 
 1. Leia [a instrução do agente](AGENTS.md) e escolha o fluxo a estudar.
