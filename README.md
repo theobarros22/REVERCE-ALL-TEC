@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="midia-divulgacao/01-github-banner.jpg" alt="REVERCE-ALL-TEC — Laboratório de Engenharia Reversa Aplicada para Agentes de IA" width="100%" />
+  <img src="apresentacao/social/capa.png" alt="REVERCE-ALL-TEC — Laboratório de Engenharia Reversa Aplicada para Agentes de IA" width="100%" />
 </p>
 
 # REVERCE-ALL-TEC
@@ -7,6 +7,12 @@
 **Laboratório de engenharia reversa aplicada para agentes de IA.** Parta de uma pergunta sobre um comportamento, identifique o que é verificável e deixe um teste reproduzível para quem vai implementar.
 
 [Instalação e diagnóstico](INSTALACAO.md) · [Habilidade portátil](skills/engenharia-reversa-aplicada/SKILL.md) · [Guia dos motores](MOTORES.md) · [Instrução para o agente](AGENTS.md) · [Prompt de instalação e testes](PROMPT-INSTALACAO-E-TESTES.md) · [Plano de implementação](PLANO-IMPLEMENTACAO.md) · [Validação em clone limpo](VALIDACAO-INSTALACAO.md)
+
+## Conheça o laboratório
+
+[Filme de apresentação — 24 segundos](apresentacao/video/reverce-cinema-1080p.mp4) · [Infográfico do método](apresentacao/social/infografico.png) · [Kit visual e arquivos editáveis](apresentacao/README.md)
+
+Animação cinematográfica com narração em português, trilha original e artes conceituais. O [relatório de produção](apresentacao/VALIDACAO.md) separa as metáforas visuais dos testes realmente executados.
 
 ## Biblioteca de engenharia reversa
 
