@@ -1,0 +1,1 @@
+Todo software guarda uma lógica. No Revérce All Tec, seguimos as evidências. Investigamos comportamentos e documentamos o que pode ser comprovado. A especificação guia uma reconstrução independente. Os testes confrontam cada hipótese. Engenharia reversa com método. Conhecimento que outros agentes podem continuar.

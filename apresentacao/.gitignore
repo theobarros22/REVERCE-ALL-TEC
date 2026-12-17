@@ -1,0 +1,7 @@
+filme/node_modules/
+filme/.hyperframes/
+filme/.thumbnails/
+filme/.waveform-cache/
+filme/output/
+video/revisao/frame-*.png
+*.log
