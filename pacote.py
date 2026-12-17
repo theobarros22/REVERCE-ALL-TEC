@@ -7,6 +7,7 @@ import struct
 import subprocess
 
 import os
+from conteudo import Orcamento
 
 SETE = os.environ.get("SETE_ZIP") or "7z"
 
@@ -183,6 +184,7 @@ def componentes(pkg, selecionar=(), salvar=None):
             raise ValueError("Índice XAR inválido")
         toc = ET.fromstring(xml)
         results = []
+        budget = Orcamento()
         for node in toc.findall("./toc/file"):
             payload = next((c for c in node.findall("file") if c.findtext("name")=="Payload"),None)
             if payload is None:
@@ -244,6 +246,7 @@ def componentes(pkg, selecionar=(), salvar=None):
                         if size > 40*1024**2:
                             raise ValueError("Membro excede 40 MiB")
                         limit = size
+                    inicio = stream.tell()
                     tag = stream.read(min(limit,size))
                     if len(tag)!=min(limit,size):
                         raise ValueError("Membro truncado")
@@ -251,9 +254,16 @@ def componentes(pkg, selecionar=(), salvar=None):
                         salvar(path, tag)
                     rec = {"nome":path,"bytes":size}
                     rec.update(metadados(path,tag,size))
+                    valor, motivo = budget.calcular(stream,size,inicio=tag)
+                    if valor is not None:
+                        rec["sha256"] = valor
+                    elif "sha256" not in rec:
+                        rec["hash_omitido"] = motivo
                     names.append(rec)
-                    if size>len(tag):
-                        stream.seek(size-len(tag),1)
+                    restante = size-(stream.tell()-inicio)
+                    if restante:
+                        if stream.seek(restante,1) != inicio+size:
+                            raise ValueError("Membro CPIO truncado")
                 else:
                     raise ValueError("Mais de 100.000 membros")
         return results

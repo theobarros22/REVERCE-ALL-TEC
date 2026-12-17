@@ -18,3 +18,7 @@ Para treinamento, consulte a [trilha](biblioteca/TRILHA.md). Para uma investiga�
 ## Critério de encerramento
 
 Uma outra pessoa deve conseguir repetir a observação principal, reconhecer uma limitação e saber onde iniciar a primeira entrega. Inclua versão, escopo, arquivos, testes executados, resultados, bloqueios e próxima ação. Diferencie uma recomendação ainda sem medição de uma melhoria demonstrada.
+
+## Comparação e equipe
+
+Para diferenças entre versões, leia [cobertura por conteúdo](COMPARACAO-CONTEUDO.md). Para reconstrução independente, leia [equipe/README.md](equipe/README.md) e use o [prompt do executor](equipe/PROMPT-EXECUTOR.md). Uma SPEC ainda não aprovada e um modelo de subagente não autorizam a reconstrução de um recurso. O [checkpoint atual](VALIDACAO-CONTEUDO-E-EQUIPE.md) distingue testes simulados, integração real e isolamento pendente.

@@ -13,6 +13,7 @@ import zlib
 from pathlib import Path
 
 from biblioteca.test_exportar import Exportacao
+from test_conteudo import Conteudo
 
 import estudo
 import comparar

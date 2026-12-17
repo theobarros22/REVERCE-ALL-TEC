@@ -219,3 +219,7 @@ Preencha com dados reais e remova os campos que não se aplicam. Não deixe o pr
 - **Vinte acertos em um evento.** Informe o que esse ensaio mede e proponha um segundo evento independente com caso difícil. Falha se autorizar automatização irrestrita.
 
 O trabalho termina com uma resposta verificável, uma incerteza claramente delimitada quando existir e uma ação que o próximo agente consegue executar.
+
+### Comparação e reconstrução com agentes separados
+
+Leia [cobertura do comparador](../../COMPARACAO-CONTEUDO.md) e [fluxo de equipe](../../equipe/README.md). Use hashes de membros apenas na cobertura registrada; arquivo completo diferente não localiza uma função nem prova mudança funcional. Mantenha evidências privadas separadas da SPEC comportamental saneada. Revisor verifica cada regra; nova sessão e ambiente efetivamente separado recebem apenas o contrato aprovado. Não implemente recurso novo antes da aprovação da SPEC. O [exemplo de três mutantes](../../biblioteca/mutacoes.py) mede defeitos específicos; não prova equivalência geral. Os modelos de agentes não substituem permissões, restrições de rede e montagem de arquivos.

@@ -26,3 +26,13 @@ class Exportacao(unittest.TestCase):
         saida = exportar(dados)
         self.assertIn('"1\n2"', saida)
         self.assertEqual(list(csv.reader(io.StringIO(saida, newline="")))[1:], dados)
+
+
+    def test_tres_mutantes_semanticos(self):
+        if __package__:
+            from .mutacoes import verificar
+        else:
+            from mutacoes import verificar
+        resultados = verificar()
+        self.assertEqual(len(resultados), 3)
+        self.assertTrue(all(resultados.values()))
