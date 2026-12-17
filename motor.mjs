@@ -23,7 +23,7 @@ const paths = [dirname(process.execPath)];
 if (env.JAVA_HOME) paths.push(join(env.JAVA_HOME,"bin"));
 if (env.SystemRoot) paths.push(join(env.SystemRoot,"System32"));
 env.PATH = paths.join(delimiter);
-const jar = join(base,"tools","jadx-headless-mcp-0.8.0-all.jar");
+const jar = process.env.REA_JADX_MCP_JAR || join(base,"tools","jadx-headless-mcp-0.8.0-all.jar");
 try {
   const digest = createHash("sha256").update(await readFile(jar)).digest("hex");
   if (digest !== "4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372")

@@ -12,10 +12,14 @@ Trabalhe em português do Brasil. Leia o [método](METODO.md), o [inventário](I
 
 Finalize com uma resposta curta sobre o que foi demonstrado, o que falta provar e onde está a evidência.
 
-## Checkpoint do comparador
+## Checkpoint anterior do comparador
 
 Em 17/12/2026, o comparador passou a reutilizar SHA-256 das fontes JavaScript de sites presentes nos dois inventários. Detecta alterações com tamanho idêntico e informa a cobertura nos campos `conteudo_comparado`, `conteudo_alterado` e `sem_hash_comum`. Não executa o alvo.
 
 Validação no Windows com `py -3.14 -B -X utf8 testes.py -v` resultou em 20 testes aprovados em 0,825 s. O teste `Software.test_comparar_conteudo` cobre conteúdo diferente com tamanho igual, identidade, cobertura incompleta e contradição de inventários. Estudos antigos sem hashes continuam comparáveis por nomes e tamanhos. O ensaio não comprova integração MCP nem equivalência funcional.
 
 Para continuar, leia `MOTORES.md` e `comparar.py`. Antes de ampliar a leitura a outros membros, defina limites de bytes e tempo e preserve a indicação de cobertura parcial.
+
+## Continuidade atual
+
+A ampliação para os demais contêineres e seus testes estão em [COMPARACAO-CONTEUDO.md](../COMPARACAO-CONTEUDO.md) e no [relatório atual](../VALIDACAO-CONTEUDO-E-EQUIPE.md). Não repetir a implementação do comparador de fontes JavaScript já entregue. Use o [prompt do executor](../equipe/PROMPT-EXECUTOR.md) para revisão de SPEC e reconstrução independente; o próximo passo é escolher um recurso e validar a separação de ambientes. O demonstrador `mutacoes.py` acrescenta três controles negativos sem executar alvo externo.

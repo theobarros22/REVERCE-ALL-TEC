@@ -10,6 +10,8 @@
 
 Estude uma função, registre evidências e teste uma explicação alternativa. O exercício de exportação faz parte da suíte local e dispensa instalação do REA.
 
+[Comparação por conteúdo](COMPARACAO-CONTEUDO.md) · [Equipe de reconstrução independente](equipe/README.md) · [Prompt para o executor](equipe/PROMPT-EXECUTOR.md) · [Validação e checkpoint atuais](VALIDACAO-CONTEUDO-E-EQUIPE.md)
+
 ## Comece em três passos
 
 1. Leia [a instrução do agente](AGENTS.md) e escolha o fluxo a estudar.
@@ -43,7 +45,9 @@ Pergunta → amostra autorizada → inventário → hipótese concorrente
 
 ## O que foi verificado
 
-Em Windows x64, 14 testes locais passaram. A instalação local do REA 7.0.0 respondeu ao diagnóstico. A integração leu quatro amostras sintéticas de APK, IPA, Safetensors e ZIP com HTML e JavaScript. Uma leitura nativa pelo Ghidra 12.2 retornou pseudocódigo de um procedimento. Os dois scripts Java compilaram contra essa versão. Os ensaios sintéticos de ajuste global, seleção de setor e aplicação de LUT rodaram com FFmpeg.
+Na validação atual em Windows x64, 30 testes locais passaram; a integração real leu APK, IPA, Safetensors e ZIP web com código 0. O exemplo CSV detectou três defeitos semânticos propositais. Veja comandos, limitações e a conferência dos pacotes REA 6.6.0 no [relatório atual](VALIDACAO-CONTEUDO-E-EQUIPE.md). Os modelos de equipe ainda não têm isolamento de sistema operacional validado.
+
+Em validações anteriores, 14 testes locais passaram. A instalação local do REA 7.0.0 respondeu ao diagnóstico. A integração leu quatro amostras sintéticas de APK, IPA, Safetensors e ZIP com HTML e JavaScript. Uma leitura nativa pelo Ghidra 12.2 retornou pseudocódigo de um procedimento. Os dois scripts Java compilaram contra essa versão. Os ensaios sintéticos de ajuste global, seleção de setor e aplicação de LUT rodaram com FFmpeg.
 
 Essas verificações têm escopo limitado. A compilação dos scripts Java não valida suas tabelas em todos os binários. Em um ensaio sintético de 20 cortes simples, a busca localizou a origem em 20 de 20. O áudio era comum e a fonte do render era conhecida na avaliação. Os testes com MLT e o desempenho em gravações reais exigem validação separada. Uma recusa esperada em um controle negativo é um resultado útil.
 

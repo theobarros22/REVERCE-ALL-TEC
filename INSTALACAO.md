@@ -26,7 +26,7 @@ node --version
 npm --version
 ```
 
-Se o comando `python` não apontar para a versão desejada, use `py -3.14` no lugar dele. A primeira suíte deve concluir 14 testes com `OK`. Não use o modo otimizado que desliga verificações.
+Se o comando `python` não apontar para a versão desejada, use `py -3.14` no lugar dele. A suíte atual deve concluir 30 testes com `OK`; veja [o relatório atual](VALIDACAO-CONTEUDO-E-EQUIPE.md). Não use o modo otimizado que desliga verificações.
 
 ## 2. Instale o REA no diretório do laboratório
 
@@ -39,7 +39,7 @@ python -B -X utf8 estudo.py
 
 O manifesto fixa `rea-agents@7.0.0`. O campo `private` impede publicação acidental no registro npm. O motor inicia um servidor MCP próprio por stdio. A inicialização usa o Node ativo e `node_modules/rea-agents/scripts/rea.mjs mcp`. Essa combinação foi testada sem scripts automáticos de instalação. As dependências transitivas podem variar sem arquivo de bloqueio.
 
-Para usar uma instalação compatível já existente, defina `REA_ROOT` com o caminho absoluto da pasta que contém o `package.json` do pacote REA. Para escolher outro executável Node, use `REA_NODE`. Remova essas substituições quando desejar voltar ao padrão.
+Para usar uma instalação compatível já existente, defina `REA_ROOT` com o caminho absoluto da pasta que contém o `package.json` do pacote REA. Para escolher outro executável Node, use `REA_NODE` e confira se atende ao campo `engines` do manifesto. Um Node incompatível pode encerrar o servidor antes do handshake. Remova essas substituições quando desejar voltar ao padrão.
 
 **Integração direta com um agente MCP** é opcional. Use o comando abaixo se quiser registrar a ferramenta também no agente. Revise as alterações propostas, selecione o cliente correto e reinicie a sessão. Se o agente já possui um servidor ativo, verifique a versão antes de fazer o registro novamente.
 
@@ -83,7 +83,7 @@ Confira `resumo.json`, o tamanho positivo do pseudocódigo e a integridade da en
 
 ## 4. Habilite Android e valide as quatro integrações
 
-Obtenha `jadx-headless-mcp-0.8.0-all.jar` na distribuição oficial de JADX Headless MCP 0.8.0. O caminho abaixo é ilustrativo. O cliente confere novamente o SHA-256 a cada inicialização quando encontra o JAR.
+Obtenha `jadx-headless-mcp-0.8.0-all.jar` na distribuição oficial de JADX Headless MCP 0.8.0. O caminho abaixo é ilustrativo. O cliente confere novamente o SHA-256 a cada inicialização quando encontra o JAR. Para reutilizar uma cópia existente, defina `REA_JADX_MCP_JAR` com seu caminho absoluto; esse caminho tem prioridade e passa pela mesma conferência de SHA-256. O padrão continua sendo `tools/jadx-headless-mcp-0.8.0-all.jar`.
 
 ```powershell
 $jar = 'D:\Pacotes\jadx-headless-mcp-0.8.0-all.jar'

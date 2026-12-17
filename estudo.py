@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 import pacote
+from conteudo import coletar
 
 BASE = Path(__file__).resolve().parent
 NODE = os.environ.get("REA_NODE") or "node"
@@ -80,19 +81,39 @@ def formato(p):
 def asar(path):
     with path.open("rb") as f:
         first,total,n,size = struct.unpack("<IIII",f.read(16))
-        if first!=4 or size>16*MIB or size+8>total or n+4!=total:
+        if first!=4 or size>16*MIB or size+8>total or n+4!=total or 8+total>path.stat().st_size:
             raise ValueError("Cabeçalho ASAR inválido")
         tree = json.loads(f.read(size))
-    def walk(node, prefix=""):
+    entries, offsets, omitidos = {}, {}, {}
+    def walk(node, prefix="", depth=0):
+        if depth>64:
+            raise ValueError("ASAR com mais de 64 níveis")
         for name, meta in node.get("files",{}).items():
-            if "/" in name or "\\" in name or name in (".",".."):
+            if not name or "/" in name or "\\" in name or name in (".",".."):
                 raise ValueError("Caminho ASAR inválido")
             key = prefix+name
             if "files" in meta:
-                yield from walk(meta,key+"/")
-            elif "size" in meta:
-                yield key,meta["size"]
-    return dict(walk(tree))
+                walk(meta,key+"/",depth+1)
+                continue
+            tamanho = meta.get("size",0)
+            if type(tamanho) is not int or tamanho<0:
+                raise ValueError("Tamanho ASAR inválido")
+            entries[key] = tamanho
+            if len(entries)>50000:
+                raise ValueError("Mais de 50.000 membros ASAR")
+            if "link" in meta or meta.get("unpacked"):
+                omitidos[key] = "link" if "link" in meta else "unpacked"
+                continue
+            offset = int(meta["offset"])
+            if offset<0 or 8+total+offset+tamanho>path.stat().st_size:
+                raise ValueError("Membro ASAR fora do arquivo")
+            offsets[key] = 8+total+offset
+    walk(tree)
+    def abrir(nome):
+        f = path.open("rb")
+        f.seek(offsets[nome])
+        return f
+    return {"membros":entries, **coletar(entries,abrir,omitidos=omitidos)}
 
 
 def selecionar(entries, focos, maximo):
@@ -224,9 +245,11 @@ def estudar(path, focos=(), maximo=6, procedimento="entry"):
     with tempfile.TemporaryDirectory(dir=TMP) as t:
         tmp = Path(t)
         if tipo=="electron":
-            entries = asar(p)
-            q.update(fontes=selecionar(entries,focos,maximo),arquivoJS=str(p))
-            info["membros"] = entries
+            info = asar(p)
+            entries = info["membros"]
+            elegiveis = {k:v for k,v in entries.items() if k not in info["conteudo_omitido"]
+                         or info["conteudo_omitido"][k] not in ("link","unpacked")}
+            q.update(fontes=selecionar(elegiveis,focos,maximo),arquivoJS=str(p))
             report["fontes"] = q["fontes"]
         if tipo in ("site","ios","android","zip"):
             with zipfile.ZipFile(p) as z:
@@ -234,6 +257,9 @@ def estudar(path, focos=(), maximo=6, procedimento="entry"):
                 if len(entries)!=len(z.infolist()):
                     raise ValueError("ZIP com nomes duplicados")
                 info["membros"] = entries
+                omitidos = {i.filename:("diretorio" if i.is_dir() else "criptografado")
+                            for i in z.infolist() if i.is_dir() or i.flag_bits & 1}
+                info.update(coletar(entries,z.open,omitidos=omitidos))
                 if tipo=="site":
                     selected = selecionar(entries,focos,maximo)
                     info.update(web(z,entries,tmp,selected))

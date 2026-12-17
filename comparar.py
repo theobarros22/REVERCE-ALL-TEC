@@ -18,11 +18,35 @@ def carregar(d):
         if p.resolve().parent!=d.resolve() or sha(p)!=item["sha256"]:
             raise ValueError("Evidência ausente ou modificada")
     info = json.loads(inv.read_text("utf8")) if inv.exists() else {}
-    members = info.get("membros",{})
+    members = dict(info.get("membros",{}))
+    hashes = dict(info.get("conteudo",{}))
+    def registrar(nome, tamanho, valor=None):
+        if nome in members:
+            raise ValueError("Identificador de membro duplicado: "+nome)
+        members[nome] = tamanho
+        if valor is not None:
+            hashes[nome] = valor
+    for item in info.get("itens",[]):
+        registrar(item["nome"],item["bytes"],item.get("sha256"))
     for pkg in info.get("pacotes",[]):
+        prefix = pkg["nome"]+"::" if pkg.get("nome") else ""
+        if pkg.get("nome") and pkg.get("sha256"):
+            if pkg["nome"] not in members:
+                raise ValueError("Pacote ausente do inventário DMG")
+            hashes[pkg["nome"]] = pkg["sha256"]
         for c in pkg["componentes"]:
-            members[c["componente"]] = c["sha256"]
-    return r,members,{v["origem"]:v["sha256"] for v in info.get("origens",{}).values()}
+            nome = prefix+c["componente"]
+            registrar(nome,c["bytes"],c["sha256"])
+            for item in c.get("membros",[]):
+                registrar(nome+"::"+item["nome"],item["bytes"],item.get("sha256"))
+    for v in info.get("origens",{}).values():
+        nome, valor = v["origem"], v["sha256"]
+        if nome in hashes and hashes[nome]!=valor:
+            raise ValueError("Hashes de conteúdo contraditórios")
+        hashes[nome] = valor
+    if hashes.keys()-members.keys():
+        raise ValueError("Hash de membro ausente do inventário")
+    return r,members,hashes
 
 
 def comparar(esq,dir_):
@@ -35,13 +59,14 @@ def comparar(esq,dir_):
     comuns = hx.keys()&hy.keys()
     conteudo_alterado = {k for k in comuns if hx[k]!=hy[k]}
     return dict(tipo=a["tipo"],originais_iguais=a["sha256"]==b["sha256"],
+                original_comparado=True,original_alterado=a["sha256"]!=b["sha256"],
                 mesma_selecao=a["fontes"]==b["fontes"],inventario_comparavel=bool(x and y),
                 adicionados=sorted(y.keys()-x.keys()),removidos=sorted(x.keys()-y.keys()),
                 alterados=sorted(k for k in x.keys()&y.keys() if x[k]!=y[k] or k in conteudo_alterado),
                 conteudo_comparado=sorted(comuns),
                 conteudo_alterado=sorted(conteudo_alterado),
                 sem_hash_comum=sorted((x.keys()&y.keys())-comuns),
-                limite="ZIP e ASAR comparam nomes e tamanhos, com SHA-256 adicional nas fontes registradas em ambos os estudos. PKG compara SHA-256 dos payloads. Nenhum resultado confirma comportamento.")
+                limite="SHA-256 do original completo e dos membros registrados nos dois estudos. sem_hash_comum indica cobertura parcial, inclusive em estudos antigos. Nativos, .NET e modelos comparam o arquivo completo, sem localizar funções ou tensores alterados. Nenhum resultado confirma comportamento.")
 
 
 if __name__=="__main__":
