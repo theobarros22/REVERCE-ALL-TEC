@@ -1,0 +1,69 @@
+{
+  "plataforma": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "bubblewrap": "bubblewrap 0.11.1",
+  "testes": 13,
+  "falhas": 0,
+  "erros": 0,
+  "pulado": 0,
+  "referencia": "ensaio-xyw10vgo",
+  "fontes_sha256": {
+    "test_isolamento.py": "35de2c5c810b2a1800d70dd2b73a8789aaecd559d8d87b1f6be68a0a8b677d0f",
+    "isolar.py": "cc47e48a9857a2a0ff3a2e8ad9759f44cb5692b96077772d08ba3e5d96ee01dc"
+  },
+  "provas": {
+    "checks": {
+      "spec_legivel": true,
+      "saida_gravavel": true,
+      "laboratorio": true,
+      "alvo": true,
+      "credenciais_ficticias": true,
+      "rea_ficticio": true,
+      "motor_real": true,
+      "traversal_bloqueado": true,
+      "syscall_host_bloqueada": true,
+      "spec_somente_leitura": true,
+      "runtime_somente_leitura": true,
+      "raiz_somente_leitura": true,
+      "escrita_host_bloqueada": true,
+      "credencial_env_ausente": true,
+      "ambiente_minimo": true,
+      "sem_interop_windows": true,
+      "sem_mounts_host": true,
+      "sem_fds_host_extras": true,
+      "rede_loopback_host_bloqueada": true,
+      "rede_externa_sem_rota": true,
+      "interface_externa_ausente": true,
+      "namespaces_distintos": true,
+      "host_proc_inacessivel": true,
+      "rea_nao_executavel": true,
+      "shell_host_ausente": true,
+      "filho_continua_isolado": true,
+      "sem_capabilities": true,
+      "no_new_privs": true,
+      "novo_userns_bloqueado": true
+    },
+    "errno": {
+      "laboratorio": 2,
+      "alvo": 2,
+      "credenciais_ficticias": 2,
+      "rea_ficticio": 2,
+      "motor_real": 2,
+      "traversal_bloqueado": 2,
+      "spec_somente_leitura": 30,
+      "runtime_somente_leitura": 13,
+      "raiz_somente_leitura": 30,
+      "escrita_host_bloqueada": 2,
+      "rede_loopback_host_bloqueada": 111,
+      "rede_externa_sem_rota": 101,
+      "host_proc_inacessivel": 2,
+      "rea_nao_executavel": 2,
+      "shell_host_ausente": 2
+    }
+  },
+  "mutantes_reprovados_por_assercoes": [
+    "lab_exposto",
+    "rede_compartilhada",
+    "spec_gravavel"
+  ]
+}

@@ -2,6 +2,8 @@
 
 Data: 17/12/2026. Repositório: REVERCE-ALL-TEC. Base anterior: `1e0f27544d017f9d9b3f542ce8377e6514e93f1c`. Trabalho preparado na branch `feat/comparacao-conteudo-e-equipe`.
 
+> Atualização posterior de 17/12/2026: PR #1 integrado em `b3adeee`. A fronteira do executor offline foi implementada e validada em outra entrega; veja [o novo checkpoint](equipe/VALIDACAO-ISOLAMENTO.md). Os trechos abaixo descrevem o estado histórico desta validação, inclusive suas pendências naquele momento. A integração de um agente LLM completo continua pendente.
+
 ## Resultado
 
 A comparação de conteúdo foi ampliada sem executar os aplicativos analisados. A suíte local final concluiu **30 testes, zero falhas, em 2,960 s**. A integração real com REA concluiu os quatro estudos sintéticos com **código 0**. O exemplo CSV aprovou sua referência e detectou **3/3 mutantes semânticos**.
