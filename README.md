@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="apresentacao/social/capa.png" alt="REVERCE-ALL-TEC — Laboratório de Engenharia Reversa Aplicada para Agentes de IA" width="100%" />
+  <a href="apresentacao/video/reverce-cinema-1080p.mp4">
+    <img src="apresentacao/social/capa.png" alt="Assistir ao filme do REVERCE-ALL-TEC — Laboratório de Engenharia Reversa Aplicada para Agentes de IA" width="100%" />
+  </a>
 </p>
 
 # REVERCE-ALL-TEC
@@ -13,6 +15,13 @@
 [Filme de apresentação — 24 segundos](apresentacao/video/reverce-cinema-1080p.mp4) · [Infográfico do método](apresentacao/social/infografico.png) · [Kit visual e arquivos editáveis](apresentacao/README.md)
 
 Animação cinematográfica com narração em português, trilha original e artes conceituais. O [relatório de produção](apresentacao/VALIDACAO.md) separa as metáforas visuais dos testes realmente executados.
+
+<details>
+<summary>Ver o infográfico: da pergunta à verificação</summary>
+
+[![Fluxo do laboratório: perguntar, investigar, comprovar, especificar, reconstruir e verificar](apresentacao/social/infografico.png)](apresentacao/social/infografico.png)
+
+</details>
 
 ## Biblioteca de engenharia reversa
 

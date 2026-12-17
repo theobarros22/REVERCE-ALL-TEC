@@ -53,8 +53,19 @@ A composição foi verificada antes da renderização sem erros ou avisos. A gra
 - Não se comprou crédito nem se submeteu geração externa de vídeo.
 - O pacote não altera a instalação do REA, o motor ou o isolamento do laboratório.
 - A publicação no X não foi realizada. O [texto está pronto](share-copy.txt).
-- Os materiais foram preparados em uma branch própria; a integração na página principal depende do merge do PR.
+- A integração dos materiais na página principal é acompanhada no [PR #3](https://github.com/theobarros22/REVERCE-ALL-TEC/pull/3).
 - Antes de uma revisão criativa, veja o vídeo completo. Não repita os testes do motor sem mudança ou suspeita de regressão.
+
+## Revisão para integração — PR #3
+
+- Revistos o diff, os utilitários, as referências de licença, a capa, o infográfico e o contato visual do MP4 final.
+- Suíte Python executada novamente conforme CONTRIBUTING.md: 30 testes, 1,871 s, OK; código 0.
+- FFprobe confirmou 24 segundos, 720 quadros, 1920 × 1080 a 30 fps, H.264 e AAC estéreo. A decodificação integral com FFmpeg terminou com código 0.
+- Sintaxe JavaScript, Python e PowerShell conferida; links locais e assets das composições validados.
+- Reutilizado o relatório de composição aprovado; os arquivos de mídia e as cenas não foram alterados nesta revisão.
+- Ajustado o README principal: a capa abre o vídeo e o infográfico pode ser expandido na própria página.
+- O GitHub não apresentou checks automáticos para este PR. A avaliação usa as verificações locais registradas; não se afirma aprovação de CI.
+- Não foram encontrados bloqueios técnicos para esta publicação. Continua aplicável a limitação de escuta humana descrita acima.
 
 ## Revisão de simplicidade
 
