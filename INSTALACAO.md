@@ -124,6 +124,10 @@ python -B -X utf8 cor/depth.py 'D:\Ferramentas\MLT'
 
 Copie a pasta `skills/engenharia-reversa-aplicada` para a área de habilidades do agente ou forneça seu `SKILL.md` como instrução. Se o agente tiver acesso à cópia local, indique a raiz e use o [prompt de ativação](AGENTS.md). O Markdown leva o método. A execução local exige os motores, as permissões e as dependências correspondentes.
 
+## GhidraMCP opcional
+
+Para um segundo ponto de entrada no Ghidra, siga [o guia de integração](GHIDRA-MCP.md). Use ambiente Python 3.13 separado, fonte fixada e cache/build no disco de dados. O Ghidra 12.2/JDK 25 existente foi reaproveitado. Não instale outra versão nem altere o REA permanente para habilitar esse companheiro. [Ensaio real e pendências](VALIDACAO-GHIDRA-MCP.md).
+
 ## Diagnóstico rápido
 
 | Sintoma | Verificação |

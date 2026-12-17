@@ -13,6 +13,7 @@ Os links remetem às fontes. Não redistribuímos livros, cursos, amostras ou fe
 | [REA Gems](https://github.com/sqwu/rea-gems) | Estudos e exemplos da comunidade |
 | [Awesome Reverse Engineered](https://github.com/alexgaoth/awesome-reverse-engineered) | Comparação de implementações independentes |
 | [Ghidra](https://github.com/NationalSecurityAgency/ghidra) | Análise de código nativo e automação |
+| [GhidraMCP](https://github.com/LaurieWired/GhidraMCP) | Interface MCP do Ghidra; use nosso [adaptador opcional de leitura](../GHIDRA-MCP.md) e confira seus limites |
 | [JADX](https://github.com/skylot/jadx) | Leitura de DEX e APK |
 | [Frida](https://github.com/frida/frida) | Observação dinâmica autorizada |
 | [ILSpy](https://github.com/icsharpcode/ILSpy) | Assemblies .NET e metadados |

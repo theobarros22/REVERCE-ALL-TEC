@@ -29,6 +29,8 @@ Animação cinematográfica com narração em português, trilha original e arte
 
 Estude uma função, registre evidências e teste uma explicação alternativa. O exercício de exportação faz parte da suíte local e dispensa instalação do REA.
 
+[GhidraMCP: integração opcional de leitura](GHIDRA-MCP.md) · [Validação PE/ELF pelo MCP](VALIDACAO-GHIDRA-MCP.md)
+
 [Comparação por conteúdo](COMPARACAO-CONTEUDO.md) · [Equipe de reconstrução independente](equipe/README.md) · [Prompt para o executor](equipe/PROMPT-EXECUTOR.md) · [Validação e checkpoint atuais](VALIDACAO-CONTEUDO-E-EQUIPE.md)
 
 ## Comece em três passos
