@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="midia-divulgacao/01-github-banner.jpg" alt="REVERCE-ALL-TEC — Laboratório de Engenharia Reversa Aplicada para Agentes de IA" width="100%" />
+</p>
+
 # REVERCE-ALL-TEC
 
 **Laboratório de engenharia reversa aplicada para agentes de IA.** Parta de uma pergunta sobre um comportamento, identifique o que é verificável e deixe um teste reproduzível para quem vai implementar.
@@ -20,6 +24,10 @@ Estude uma função, registre evidências e teste uma explicação alternativa. 
 
 ## O que acompanha o laboratório
 
+<p align="center">
+  <img src="midia-divulgacao/03-infografico-casos-uso.jpg" alt="REVERCE-ALL-TEC — O que fazemos na prática: da caixa-preta à prova reproduzível" width="100%" />
+</p>
+
 | Pergunta | Ponto de entrada | Resultado |
 |---|---|---|
 | O que há neste arquivo? | [estudo.py](estudo.py) e [motor.mjs](motor.mjs) | Triagem por conteúdo, leituras estáticas, evidências e limites |
@@ -34,6 +42,10 @@ Estude uma função, registre evidências e teste uma explicação alternativa. 
 O procedimento também cobre sistemas distribuídos, coordenação de agentes, navegação autorizada, interfaces, modelos, fotografia e análise de processos. Algumas dessas análises exigem observação humana ou ferramentas do agente. Os scripts de triagem trabalham com arquivos locais. Eles não recuperam automaticamente a lógica de um servidor a partir de uma página.
 
 ## Fluxo de investigação
+
+<p align="center">
+  <img src="midia-divulgacao/02-infografico-fluxo.jpg" alt="Fluxo Científico de Investigação e Pilares do REVERCE-ALL-TEC" width="100%" />
+</p>
 
 ```text
 Pergunta → amostra autorizada → inventário → hipótese concorrente
@@ -50,6 +62,16 @@ Na validação atual em Windows x64, 30 testes locais passaram; a integração r
 Em validações anteriores, 14 testes locais passaram. A instalação local do REA 7.0.0 respondeu ao diagnóstico. A integração leu quatro amostras sintéticas de APK, IPA, Safetensors e ZIP com HTML e JavaScript. Uma leitura nativa pelo Ghidra 12.2 retornou pseudocódigo de um procedimento. Os dois scripts Java compilaram contra essa versão. Os ensaios sintéticos de ajuste global, seleção de setor e aplicação de LUT rodaram com FFmpeg.
 
 Essas verificações têm escopo limitado. A compilação dos scripts Java não valida suas tabelas em todos os binários. Em um ensaio sintético de 20 cortes simples, a busca localizou a origem em 20 de 20. O áudio era comum e a fonte do render era conhecida na avaliação. Os testes com MLT e o desempenho em gravações reais exigem validação separada. Uma recusa esperada em um controle negativo é um resultado útil.
+
+## Galeria do laboratório
+
+| Cofre de Triagem Estática | Dissecção de Software e Binários |
+|---|---|
+| ![Cofre de Triagem Estática](midia-divulgacao/05-cena-monolito-lab.jpg) | ![Dissecção de Software e Binários](midia-divulgacao/06-cena-disseccao-binarios.jpg) |
+
+| Mídia, Áudio e Ciência de Cor (LUT 3D) | Prisma de Evidência Reproduzível |
+|---|---|
+| ![Mídia, Áudio e Ciência de Cor](midia-divulgacao/07-cena-cor-lut-midia.jpg) | ![Prisma de Evidência Reproduzível](midia-divulgacao/08-cena-prisma-evidencia.jpg) |
 
 ## Publicação e dados
 
