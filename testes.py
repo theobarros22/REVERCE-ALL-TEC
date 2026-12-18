@@ -213,6 +213,233 @@ class Software(unittest.TestCase):
         self.assertIn("parcial",report["limites"][0])
 
 
+class ContratoCLI(unittest.TestCase):
+    def _run(self, script, *args, env=None):
+        import os
+        run_env = os.environ.copy()
+        run_env.pop("REA_ROOT", None)
+        run_env.pop("REA_NODE", None)
+        if env:
+            run_env.update(env)
+        return subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", str(estudo.BASE/script), *map(str, args)],
+            cwd=estudo.BASE, capture_output=True, text=True, encoding="utf8", env=run_env, timeout=30,
+        )
+
+    def _json_unico(self, proc):
+        linhas = [l for l in proc.stdout.splitlines() if l.strip()]
+        self.assertEqual(len(linhas), 1, f"Esperava 1 objeto JSON em stdout, obtive:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+        return json.loads(linhas[0])
+
+    def _criar_zip(self, path, itens, compressao=zipfile.ZIP_STORED):
+        with zipfile.ZipFile(path, "w") as z:
+            for nome, dado in itens:
+                z.writestr(zipfile.ZipInfo(nome), dado, compress_type=compressao)
+
+    def test_diagnostico_local_sem_servidor(self):
+        r = self._run("estudo.py", "--diagnostico-local", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        data = self._json_unico(r)
+        self.assertEqual(data["esquema"], "reverce.cli.v1")
+        self.assertTrue(data["ok"])
+        self.assertFalse(data["servidores_iniciados"])
+        self.assertEqual(data["capacidades"]["python"]["estado"], "validado")
+
+    def test_erros_previsiveis_em_json_e_legado(self):
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            d = Path(td)
+            ausente = d/"nao_existe.ipa"
+            vazio = d/"vazio.txt"
+            vazio.write_bytes(b"")
+            zcomum = d/"comum.zip"
+            self._criar_zip(zcomum, [("nota.txt", b"oi")])
+            sem_rea = d/"sem-rea"
+            sem_rea.mkdir()
+
+            # 1. Caminho ausente
+            r = self._run("estudo.py", ausente, "--json")
+            self.assertEqual(r.returncode, 2)
+            j = self._json_unico(r)
+            self.assertFalse(j["ok"])
+            self.assertEqual(j["erro"]["fase"], "entrada")
+            self.assertNotIn(str(d), json.dumps(j))
+
+            # 2. Arquivo vazio
+            r = self._run("estudo.py", vazio, "--json")
+            self.assertEqual(r.returncode, 2)
+            j = self._json_unico(r)
+            self.assertEqual(j["erro"]["fase"], "triagem")
+            self.assertNotIn(str(d), json.dumps(j))
+
+            # 3. Limite inválido (--maximo 0 e 21)
+            for lim in ("0", "21"):
+                r = self._run("estudo.py", "--maximo", lim, "--json")
+                self.assertEqual(r.returncode, 2)
+                j = self._json_unico(r)
+                self.assertFalse(j["ok"])
+                self.assertEqual(j["erro"]["fase"], "entrada")
+
+            # 4. Módulo ausente no modo assistido (sem fallback silencioso) e estado.json marcado como erro
+            antes = set(estudo.OUT.iterdir()) if estudo.OUT.exists() else set()
+            r = self._run("estudo.py", zcomum, "--json", env={"REA_ROOT": str(sem_rea)})
+            criadas = (set(estudo.OUT.iterdir()) if estudo.OUT.exists() else set()) - antes
+            for pasta_erro in criadas:
+                self.addCleanup(lambda p=pasta_erro: __import__("shutil").rmtree(p, ignore_errors=True))
+            self.assertEqual(r.returncode, 3)
+            j = self._json_unico(r)
+            self.assertFalse(j["ok"])
+            self.assertEqual(j["erro"]["fase"], "motor")
+            self.assertIn("--somente-inventario", j["erro"]["correcao"])
+            self.assertNotIn(str(d), json.dumps(j))
+            self.assertEqual(len(criadas), 1)
+            pasta_erro = next(iter(criadas))
+            est_erro = json.loads((pasta_erro/"estado.json").read_text("utf8"))
+            self.assertEqual(est_erro["status"], "erro")
+            self.assertEqual(est_erro["fase"], "motor")
+            r_rec = self._run("comparar.py", pasta_erro, pasta_erro, "--json")
+            self.assertEqual(r_rec.returncode, 4)
+            self.assertIn("incompleto", self._json_unico(r_rec)["erro"]["mensagem"].lower())
+
+            # 5. Modo legado sem traceback em erro previsível
+            r_leg = self._run("estudo.py", ausente)
+            self.assertEqual(r_leg.returncode, 1)
+            self.assertNotIn("Traceback", r_leg.stderr)
+            self.assertIn("Erro [entrada]", r_leg.stderr)
+
+    def test_ipa_valido_estado_final_e_pasta_incompleta(self):
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            d = Path(td)
+            ipa = d/"app.ipa"
+            plist = plistlib.dumps({"CFBundleIdentifier": "br.teste.p0", "CFBundleShortVersionString": "1.0"})
+            self._criar_zip(ipa, [("Payload/App.app/Info.plist", plist), ("docs/", b""), ("docs/dado.txt", b"ABC")])
+
+            # CLI legada (sem --json) preserva pasta na linha 1 e achados na linha 2
+            r_leg = self._run("estudo.py", ipa)
+            self.assertEqual(r_leg.returncode, 0, r_leg.stderr)
+            linhas_leg = r_leg.stdout.splitlines()
+            pasta_leg = Path(linhas_leg[0])
+            self.assertTrue((pasta_leg/"estado.json").is_file())
+            self.assertEqual(json.loads(linhas_leg[1])["CFBundleIdentifier"], "br.teste.p0")
+            self.addCleanup(lambda p=pasta_leg: __import__("shutil").rmtree(p, ignore_errors=True))
+
+            # CLI --json + estado.json gravado por último
+            r = self._run("estudo.py", ipa, "--json")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            j = self._json_unico(r)
+            self.assertTrue(j["ok"])
+            self.assertEqual(j["modo"], "local")
+            pasta_ok = estudo.BASE/j["pasta"]
+            self.addCleanup(lambda p=pasta_ok: __import__("shutil").rmtree(p, ignore_errors=True))
+            estado = json.loads((pasta_ok/"estado.json").read_text("utf8"))
+            self.assertEqual(estado["status"], "concluido")
+            self.assertEqual(estado["resumo_sha256"], estudo.sha(pasta_ok/"resumo.json"))
+
+            # Pasta interrompida (com estado.json != concluido) recusada
+            interrompida = d/"interrompida"
+            interrompida.mkdir()
+            estudo.gravar_estado(interrompida, "interrompido", "zip", "assistido", fase="motor")
+            rc = self._run("comparar.py", pasta_ok, interrompida, "--json")
+            self.assertEqual(rc.returncode, 4)
+            jc = self._json_unico(rc)
+            self.assertFalse(jc["ok"])
+            self.assertEqual(jc["erro"]["fase"], "integridade")
+            self.assertIn("incompleto", jc["erro"]["mensagem"].lower())
+
+            # Pasta legada incompleta (sem estado.json e sem resumo.json) recusada
+            sem_resumo = d/"sem_resumo"
+            sem_resumo.mkdir()
+            estudo.save(sem_resumo/"pedido.json", {"tipo": "zip"})
+            rc2 = self._run("comparar.py", pasta_ok, sem_resumo, "--json")
+            self.assertEqual(rc2.returncode, 4)
+            self.assertIn("incompleta", self._json_unico(rc2)["erro"]["mensagem"].lower())
+
+            # Estudo legado íntegro (sem estado.json, com resumo.json válido) continua aceito
+            legado = d/"legado"
+            legado.mkdir()
+            for nome in ("resumo.json", "inventario.json", "estudo.md"):
+                (legado/nome).write_bytes((pasta_ok/nome).read_bytes())
+            rc3 = self._run("comparar.py", legado, pasta_ok, "--json")
+            self.assertEqual(rc3.returncode, 0, rc3.stderr)
+            j3 = self._json_unico(rc3)
+            self.assertTrue(j3["ok"])
+            self.assertEqual(j3["resultado"]["cobertura"]["taxa_arquivos"], "2/2")
+            self.assertEqual(j3["resultado"]["cobertura"]["diretorios_comuns"], 1)
+
+    def test_zip_somente_inventario_e_cobertura_completa_parcial_e_zero(self):
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            d = Path(td)
+            sem_env = {"REA_ROOT": str(d/"inexistente"), "REA_NODE": str(d/"node-inexistente")}
+            za = d/"a.zip"
+            zb = d/"b.zip"
+            zc = d/"c.zip"
+            zd = d/"so_dir.zip"
+            self._criar_zip(za, [("docs/", b""), ("docs/um.txt", b"ABC"), ("docs/dois.txt", b"XYZ")], zipfile.ZIP_STORED)
+            self._criar_zip(zb, [("docs/", b""), ("docs/um.txt", b"ABD"), ("docs/dois.txt", b"XYZ")], zipfile.ZIP_STORED)
+            self._criar_zip(zc, [("docs/", b""), ("docs/um.txt", b"ABC"), ("docs/dois.txt", b"XYZ")], zipfile.ZIP_DEFLATED)
+            self._criar_zip(zd, [("vazia/", b"")], zipfile.ZIP_STORED)
+
+            pastas = {}
+            for nome, arq in (("a", za), ("a2", za), ("b", zb), ("c", zc), ("d", zd)):
+                r = self._run("estudo.py", "--somente-inventario", arq, "--json", env=sem_env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                j = self._json_unico(r)
+                self.assertEqual(j["modo"], "somente-inventario")
+                p = estudo.BASE/j["pasta"]
+                pastas[nome] = p
+                self.addCleanup(lambda path=p: __import__("shutil").rmtree(path, ignore_errors=True))
+
+            # Identidade (A x A2): 2/2 arquivos, 1 diretório fora do cálculo
+            d_id = self._json_unico(self._run("comparar.py", pastas["a"], pastas["a2"], "--json"))["resultado"]
+            self.assertFalse(d_id["original_alterado"])
+            self.assertEqual(d_id["conteudo_alterado"], [])
+            self.assertEqual(d_id["cobertura"]["taxa_arquivos"], "2/2")
+            self.assertEqual(d_id["cobertura"]["diretorios_comuns"], 1)
+            self.assertEqual(d_id["cobertura"]["estado"], "completa")
+            self.assertEqual(d_id["modos"], {"anterior": "somente-inventario", "atual": "somente-inventario"})
+
+            # Troca de 1 byte com mesmo tamanho (A x B)
+            d_byte = self._json_unico(self._run("comparar.py", pastas["a"], pastas["b"], "--json"))["resultado"]
+            self.assertTrue(d_byte["original_alterado"])
+            self.assertEqual(d_byte["conteudo_alterado"], ["docs/um.txt"])
+            self.assertEqual(d_byte["cobertura"]["taxa_arquivos"], "2/2")
+
+            # Recompactação sem alterar membros (A x C)
+            d_recomp = self._json_unico(self._run("comparar.py", pastas["a"], pastas["c"], "--json"))["resultado"]
+            self.assertTrue(d_recomp["original_alterado"])
+            self.assertEqual(d_recomp["conteudo_alterado"], [])
+            self.assertEqual(d_recomp["cobertura"]["taxa_arquivos"], "2/2")
+
+            # Denominador zero (apenas diretório)
+            d_zero = self._json_unico(self._run("comparar.py", pastas["d"], pastas["d"], "--json"))["resultado"]
+            self.assertEqual(d_zero["cobertura"]["estado"], "nao_aplicavel")
+            self.assertEqual(d_zero["cobertura"]["taxa_arquivos"], "nao_aplicavel")
+            self.assertEqual(d_zero["cobertura"]["arquivos_regulares_comuns"], 0)
+
+            # Cobertura parcial (1 arquivo regular omitido por tamanho)
+            p1, p2 = d/"parcial1", d/"parcial2"
+            for p_dir, h_map, om_map in (
+                (p1, {"ok.txt": estudo.sha(za)}, {"grande.bin": "tamanho", "docs/": "diretorio"}),
+                (p2, {"ok.txt": estudo.sha(za)}, {"grande.bin": "tamanho", "docs/": "diretorio"}),
+            ):
+                p_dir.mkdir()
+                inv = p_dir/"inventario.json"
+                estudo.save(inv, {"membros": {"ok.txt": 3, "grande.bin": 99, "docs/": 0},
+                                  "conteudo": h_map, "conteudo_omitido": om_map})
+                estudo.save(p_dir/"resumo.json", dict(tipo="zip", modo="somente-inventario", sha256="x",
+                                                      fontes=[], evidencias=[], inventario_sha256=estudo.sha(inv)))
+            diff_p = comparar.comparar(p1, p2)
+            self.assertEqual(diff_p["cobertura"]["estado"], "parcial")
+            self.assertEqual(diff_p["cobertura"]["taxa_arquivos"], "1/2")
+            self.assertEqual(diff_p["cobertura"]["omitidos_por_motivo"]["anterior"], {"tamanho": 1, "diretorio": 1})
+
+            # --somente-inventario não muda silenciosamente de família (ex.: IPA)
+            ipa = d/"app.ipa"
+            self._criar_zip(ipa, [("Payload/A.app/Info.plist", plistlib.dumps({"CFBundleIdentifier": "x"}))])
+            r_bad = self._run("estudo.py", "--somente-inventario", ipa, "--json", env=sem_env)
+            self.assertEqual(r_bad.returncode, 2)
+            self.assertEqual(self._json_unico(r_bad)["erro"]["fase"], "triagem")
+
+
 def integrar():
     if not __debug__: raise ValueError("Execute sem -O")
     with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
