@@ -1,0 +1,44 @@
+name: Testes locais
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: Python 3.14 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - name: Obter codigo sem credenciais persistidas
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Configurar Python 3.14
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14"
+
+      - name: Registrar ambiente e revisao
+        shell: bash
+        run: |
+          echo "SHA=$(git rev-parse HEAD)"
+          echo "RUNNER_OS=${RUNNER_OS:-desconhecido}"
+          echo "IMAGE_OS=${ImageOS:-desconhecido}"
+          echo "IMAGE_VERSION=${ImageVersion:-desconhecido}"
+          python -VV
+
+      - name: Executar suite local oficial
+        shell: bash
+        run: python -B -X utf8 testes.py -v
