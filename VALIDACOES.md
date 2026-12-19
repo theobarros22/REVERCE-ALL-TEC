@@ -44,3 +44,38 @@ Ensaio sintético controlado com **duas sessões independentes** (sementes disti
   ```
 
 > **Nota sobre perfis de estação:** caminhos específicos de volume (como `L:` em [PROMPT-INSTALACAO-E-TESTES.md](PROMPT-INSTALACAO-E-TESTES.md) e [GHIDRA-MCP.md](GHIDRA-MCP.md)) descrevem um perfil local de estação Windows; adapte-os ao seu disco de dados. Testes opcionais do adaptador GhidraMCP ficam isolados em `ghidra/test_ghidramcp.py` e exigem o ambiente Python do GhidraMCP.
+
+## Links do pacote leve após integração do isolamento (2026-12-19)
+
+A CI da revisão `e59079c` falhou em Linux e Windows porque o filtro de
+`distribuicao.py` removia qualquer diretório chamado `resultados`, inclusive
+`equipe/resultados/isolamento-2026-12-17.json`, citado por dois documentos.
+A correção `055109216203e47affb8717ad4edf1ebeea4d626`, já integrada por outro
+agente, preserva os relatórios públicos nos diretórios permitidos; a pasta
+privada `resultados/` da raiz permanece fora da lista de distribuição.
+
+Validação independente em worktree no disco L:, Windows x64, Python 3.14.8:
+
+- Suíte original da revisão corrigida: **39 testes aprovados**.
+- Com a regressão adicional: **40 testes aprovados**, código 0.
+- O novo teste usa arquivos sintéticos para exigir a inclusão do relatório
+  público e a exclusão de resultados privados. Simulando em memória o filtro
+  anterior, ele produz exatamente **uma falha esperada**, sem erros de execução.
+- Pacote leve extraído em diretório temporário novo em L:: checksums válidos,
+  tamanho inferior a 1 MiB, **zero links locais quebrados** e suíte executada
+  com sucesso dentro da cópia extraída.
+- CI da correção original: [Linux e Windows aprovados](https://github.com/theobarros22/REVERCE-ALL-TEC/actions/runs/50447114257).
+
+Reprodução (execute na raiz do checkout em seu disco de dados):
+
+```powershell
+$env:TEMP = 'L:\temp'
+$env:TMP = $env:TEMP
+python -B -X utf8 testes.py -v
+python -B -X utf8 -m unittest discover -v
+python -B -X utf8 distribuicao.py --saida tmp/reverce-links.zip --verificar --executar-suite
+```
+
+Os resultados desta seção cobrem distribuição e testes locais, sem iniciar
+REA, GhidraMCP, aplicações analisadas ou controles reais do computador.
+A validação ao vivo do REA continua separada; este ensaio não a substitui.
