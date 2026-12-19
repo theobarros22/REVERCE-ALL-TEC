@@ -1,8 +1,14 @@
 """Testes do adaptador opcional; execute com o Python do ambiente GhidraMCP."""
 import asyncio
 import json
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+_RAIZ = str(Path(__file__).resolve().parent.parent)
+if _RAIZ not in sys.path:
+    sys.path.insert(0, _RAIZ)
 
 from ghidra_mcp.backend import BackendError
 from mcp.server.fastmcp.exceptions import ToolError

@@ -12,9 +12,6 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from biblioteca.test_exportar import Exportacao
-from test_conteudo import Conteudo
-
 import estudo
 import comparar
 import pacote
@@ -64,9 +61,43 @@ class Midia(unittest.TestCase):
         self.assertEqual(midia.alinhar(a,a[75:])["offset"],-1.5)
 
     def test_sem_evidencia(self):
-        self.assertIsNone(midia.alinhar([0.]*3000,[0.]*3000)["offset"])
-        self.assertIsNone(midia.alinhar([1.,0.]*1600,[1.,0.]*1600)["offset"])
-        self.assertIsNone(midia.alinhar([],[])["offset"])
+        r_sil = midia.alinhar([0.]*3000,[0.]*3000)
+        self.assertIsNone(r_sil["offset"])
+        self.assertEqual(r_sil["motivo"],"silencio")
+        r_rep = midia.alinhar([1.,0.]*1600,[1.,0.]*1600)
+        self.assertIsNone(r_rep["offset"])
+        self.assertEqual(r_rep["motivo"],"repeticao_ou_pico_ambiguo")
+        r_curto = midia.alinhar([],[])
+        self.assertIsNone(r_curto["offset"])
+        self.assertEqual(r_curto["motivo"],"audio_curto")
+
+    def test_limiar_56s_e_atraso_400ms(self):
+        import array
+        gen = random.Random(701)
+        # 56,00 s a 8 kHz = 448.000 amostras -> 2.800 blocos -> 2.798 valores úteis (curto)
+        pcm_5600 = array.array("h", (gen.randint(-20000, 20000) for _ in range(56 * 8000)))
+        env_5600 = midia.envelope_pcm(pcm_5600)
+        self.assertEqual(len(env_5600), 2798)
+        r_5600 = midia.alinhar(env_5600, env_5600)
+        self.assertIsNone(r_5600["offset"])
+        self.assertEqual(r_5600["motivo"], "audio_curto")
+        # 56,04 s = +2 blocos (320 amostras) -> 2.800 valores úteis -> aceito
+        pcm_5604 = array.array("h", pcm_5600)
+        pcm_5604.extend(gen.randint(-20000, 20000) for _ in range(320))
+        env_5604 = midia.envelope_pcm(pcm_5604)
+        self.assertEqual(len(env_5604), 2800)
+        r_5604 = midia.alinhar(env_5604, env_5604)
+        self.assertEqual(r_5604["offset"], 0.0)
+        self.assertIsNone(r_5604["motivo"])
+        # Recupera atraso conhecido de +0,400 s (+20 blocos de 20 ms) com tolerância de 20 ms
+        pcm_60 = array.array("h", (gen.randint(-20000, 20000) for _ in range(60 * 8000)))
+        atraso_amostras = int(0.400 * 8000)
+        pcm_b = array.array("h", [0] * atraso_amostras)
+        pcm_b.extend(pcm_60[:-atraso_amostras])
+        r_400 = midia.alinhar(midia.envelope_pcm(pcm_60), midia.envelope_pcm(pcm_b))
+        self.assertIsNone(r_400["motivo"])
+        self.assertIsNotNone(r_400["offset"])
+        self.assertLessEqual(abs(r_400["offset"] - 0.400), 0.020)
 
     def test_cortes(self):
         self.assertAlmostEqual(midia.segundos("00:00:01:00"),1.001)
@@ -74,6 +105,27 @@ class Midia(unittest.TestCase):
             midia.segundos("00:00:00:24")
         self.assertEqual(midia.camera("CAM_001_0123_A.mp4",["CAM_0123"]),"CAM_0123")
         self.assertIsNone(midia.camera("CAM_AB1.mp4",["CAM_AB"]))
+        edl = "\n".join([
+            "FCM: NON-DROP FRAME",
+            "001 AX V C 00:00:01:00 00:00:02:00 00:00:01:00 00:00:02:00",
+            "* FROM CLIP NAME: A.mp4",
+            "002 AX V C 00:00:12:00 00:00:13:00 00:00:12:00 00:00:13:00",
+            "* FROM CLIP NAME: B.mp4",
+            "003 AX V C 00:00:30:00 00:00:31:00 00:00:30:00 00:00:31:00",
+            "* FROM CLIP NAME: A.mp4",
+            "004 AX V C 00:00:50:00 00:00:51:00 00:00:50:00 00:00:51:00",
+            "* FROM CLIP NAME: B.mp4",
+            "005 AX V C 00:00:55:00 00:00:56:00 00:00:55:00 00:00:56:00",
+            "* FROM CLIP NAME: C.mp4",
+        ])
+        rec, exc = midia.cortes_detalhado(edl, {"A": None, "B": None})
+        amostra = midia.selecionar_amostra(len(rec), 2)
+        self.assertEqual(len(rec) + len(exc), 5)
+        self.assertEqual(len(rec), 4)
+        self.assertEqual(len(exc), 1)
+        self.assertEqual(exc[0]["motivo"], "camera_nao_reconhecida")
+        self.assertEqual(len(amostra), 2)
+        self.assertEqual(len(rec) - len(amostra), 2)
 
 class Software(unittest.TestCase):
     def test_zip(self):
@@ -461,9 +513,24 @@ def integrar():
             comparar.carregar(dst)
 
 
+def load_tests(loader, tests, pattern):
+    from biblioteca import test_exportar
+    suite = unittest.TestSuite([tests])
+    suite.addTests(loader.loadTestsFromModule(test_exportar))
+    return suite
+
+
 if __name__=="__main__":
     estudo.TMP.mkdir(exist_ok=True)
     if "--integrar" in sys.argv:
         integrar()
     else:
-        unittest.main()
+        filtros = [a for a in sys.argv[1:] if not a.startswith("-")]
+        if filtros:
+            unittest.main()
+        else:
+            loader = unittest.defaultTestLoader
+            suite = loader.discover(str(estudo.BASE), pattern="test*.py")
+            runner = unittest.TextTestRunner(verbosity=2 if "-v" in sys.argv else 1)
+            res = runner.run(suite)
+            raise SystemExit(0 if res.wasSuccessful() else 1)

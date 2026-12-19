@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse
 import json
 import tempfile
-from midia import BASE, VIDEO, quadros, cortes, camera
+from midia import BASE, VIDEO, quadros, cortes_detalhado, selecionar_amostra, camera
 
 
 def melhores(quadro, fontes, excluir=None):
@@ -21,9 +21,8 @@ def melhores(quadro, fontes, excluir=None):
 def executar(evento, proxies, quantidade):
     fontes = {p.stem.removesuffix("_proxy"):quadros(p) for p in sorted(proxies.glob("*_proxy.mp4"))}
     render = quadros(evento/"video_1080.mp4")
-    itens = cortes((evento/"timeline.edl").read_text("utf-8-sig"), fontes)
-    if not 2<=quantidade<=len(itens):
-        raise ValueError(f"Selecione de 2 a {len(itens)} cortes")
+    itens, excluidos = cortes_detalhado((evento/"timeline.edl").read_text("utf-8-sig"), fontes)
+    amostra = sorted(selecionar_amostra(len(itens), quantidade))
     rel = {}
     if (evento/"multicam.json").is_file():
         meta = json.loads((evento/"multicam.json").read_text("utf8"))
@@ -32,8 +31,8 @@ def executar(evento, proxies, quantidade):
             if item["status"]=="OK":
                 rel[camera(item["arquivo"],fontes)] = (item["desloc_s"],1+(item.get("deriva_ppm") or 0)*1e-6)
     saida = []
-    for i in range(quantidade):
-        n,orig,a,b,ini,fim = itens[round(i*(len(itens)-1)/(quantidade-1))]
+    for idx in amostra:
+        n,orig,a,b,ini,fim = itens[idx]
         t = (ini+fim)/2
         quadro = render[int(t*VIDEO)]
         top = melhores(quadro,fontes)
@@ -48,7 +47,8 @@ def executar(evento, proxies, quantidade):
     pasta.mkdir(exist_ok=True)
     dest = Path(tempfile.mkdtemp(prefix="visual-",dir=pasta))/"busca.json"
     dest.write_text(json.dumps(saida,ensure_ascii=False,indent=2),"utf8")
-    print(dest,sum(x["acerto"] for x in saida),"/",len(saida))
+    print(dest, sum(x["acerto"] for x in saida), "/", len(saida),
+          f"(lidos={len(itens)+len(excluidos)}, reconhecidos={len(itens)}, excluidos={len(excluidos)})")
 
 
 if __name__=="__main__":

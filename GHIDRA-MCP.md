@@ -93,7 +93,7 @@ O adaptador headless cria `tmp/ghidramcp/perfil` e direciona temporários e perf
 Na mesma sessão:
 
 ```powershell
-& $py -B -X utf8 -m unittest -v test_ghidramcp
+& $py -B -X utf8 -m unittest -v ghidra/test_ghidramcp.py
 if ($LASTEXITCODE -ne 0) { throw "Falha nos controles do adaptador." }
 
 & $py -B -X utf8 ghidra/validar_mcp.py

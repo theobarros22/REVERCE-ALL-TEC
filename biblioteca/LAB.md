@@ -15,7 +15,7 @@ py -3 -B -m unittest -v
 
 Inspecione [a função](exportar.py). Siga a criação do destino, a escolha do terminador, a escrita do cabeçalho e a emissão dos dados. Compare o texto bruto com o que um leitor CSV recupera. Conte registros lógicos, pois uma quebra de linha pode estar dentro de um campo.
 
-Os [cinco testes](test_exportar.py) cobrem entrada vazia, Unicode, campo vazio, vírgula, aspas, ordem, repetição e quebra de linha. A saída esperada para o primeiro exemplo é `'titulo,texto\r\n"Um, dois",texto\r\n'`.
+Os [seis testes](test_exportar.py) (cinco casos originais de formato mais o controle de três mutantes semânticos) cobrem entrada vazia, Unicode, campo vazio, vírgula, aspas, ordem, repetição e quebra de linha. A saída esperada para o primeiro exemplo é `'titulo,texto\r\n"Um, dois",texto\r\n'`.
 
 **Desafio independente.** Um colega descreve o formato sem mostrar a implementação. Outro escreve um exportador com a mesma interface. O revisor reserva um caso com vírgula, aspas e quebra no mesmo campo. Compare valores e bytes separadamente. Registre o primeiro desvio. Use somente dados fictícios e inspecione a saída como texto.
 

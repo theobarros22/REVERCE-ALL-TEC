@@ -14,6 +14,8 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 FPS, VIDEO, AUDIO = 24000 / 1001, 4, 50
 PIX = 16 * 9
+JANELAS_AUDIO, SEGUNDOS_JANELA, BLOCOS_DIFERENCA = 7, 8, 2
+MIN_VALORES_UTEIS = JANELAS_AUDIO * SEGUNDOS_JANELA * AUDIO  # 2.800 valores úteis (2.802 blocos = 56,04 s)
 
 
 def ffmpeg(path, *opts):
@@ -30,22 +32,35 @@ def quadros(path):
     return [raw[i:i+PIX] for i in range(0, len(raw), PIX)]
 
 
+def envelope_pcm(pcm):
+    # Amplitude em escala logarítmica a cada 20 ms; diferença com 2 blocos anteriores reduz 2 valores.
+    n = 8000 // AUDIO
+    levels = [math.log1p(math.sqrt(math.sumprod(b, b) / n))
+              for i in range(0, len(pcm) - n + 1, n) if (b := pcm[i:i+n])]
+    return [levels[i] - levels[i-BLOCOS_DIFERENCA] for i in range(BLOCOS_DIFERENCA, len(levels))]
+
+
 def envelope(path):
     # O áudio dos proxies fica em memória. Amplitude em escala logarítmica a cada 20 ms.
     raw = ffmpeg(path, "-map", "0:a:0", "-vn", "-af", "highpass=f=160", "-ac", "1",
                  "-ar", "8000", "-f", "s16le")
-    pcm = array.array("h", raw)
-    n = 8000 // AUDIO
-    levels = [math.log1p(math.sqrt(math.sumprod(b, b) / n))
-              for i in range(0, len(pcm) - n + 1, n) if (b := pcm[i:i+n])]
-    return [levels[i] - levels[i-2] for i in range(2, len(levels))]
+    return envelope_pcm(array.array("h", raw))
 
 
 def alinhar(a, b):
     """Estima t_b - t_a sem receber EDL, nomes de câmeras ou sincronismo prévio."""
-    n = 8 * AUDIO
-    if min(len(a), len(b)) < n * 7:
-        return {"offset": None, "motivo": "menos de 56 s de áudio", "janelas": []}
+    n = SEGUNDOS_JANELA * AUDIO
+    minimo_s = (MIN_VALORES_UTEIS + BLOCOS_DIFERENCA) / AUDIO
+    if min(len(a), len(b)) < MIN_VALORES_UTEIS:
+        return {
+            "offset": None,
+            "motivo": "audio_curto",
+            "detalhe": (f"mínimo de {MIN_VALORES_UTEIS} valores úteis "
+                        f"({minimo_s:.2f} s considerando {BLOCOS_DIFERENCA} blocos iniciais da diferença); "
+                        f"recebido {min(len(a), len(b))}"),
+            "suporte": 0,
+            "janelas": [],
+        }
     sums, squares = [0.], [0.]
     for x in b:
         sums.append(sums[-1] + x)
@@ -53,8 +68,8 @@ def alinhar(a, b):
     scales = [math.sqrt(max(0., squares[i+n]-squares[i] - (sums[i+n]-sums[i])**2/n))
               for i in range(len(b)-n+1)]
     hits = []
-    for k in range(7):
-        start = (2*k+1)*len(a)//14 - n//2
+    for k in range(JANELAS_AUDIO):
+        start = (2*k+1)*len(a)//(2*JANELAS_AUDIO) - n//2
         window = a[start:start+n]
         mu = stats.fmean(window)
         centered = [x-mu for x in window]
@@ -68,12 +83,23 @@ def alinhar(a, b):
         second = max(s for i,s in enumerate(scores) if abs(i-j) >= AUDIO)
         hits.append({"t": start/AUDIO, "delta": (j-start)/AUDIO, "r": round(peak, 4),
                      "margem": round(peak-second, 4)})
-    # Recusa silêncio, repetições e picos inconsistentes.
+    # Recusa silêncio, repetições e picos inconsistentes (mantendo limiares originais).
     reliable = [h["delta"] for h in hits if h["r"] >= .25 and h["margem"] >= .05]
     groups = [[v for v in reliable if abs(x-v) <= .08] for x in reliable]
     best = max(groups, key=len, default=[])
     ok = len(best) >= 3 and 2*len(best) > len(reliable)
-    return {"offset": stats.median(best) if ok else None, "suporte": len(best), "janelas": hits}
+    if ok:
+        motivo = None
+    elif not hits:
+        motivo = "silencio"
+    elif not reliable:
+        if any(h["r"] >= .25 and h["margem"] < .05 for h in hits):
+            motivo = "repeticao_ou_pico_ambiguo"
+        else:
+            motivo = "correlacao_fraca"
+    else:
+        motivo = "janelas_inconsistentes"
+    return {"offset": stats.median(best) if ok else None, "motivo": motivo, "suporte": len(best), "janelas": hits}
 
 
 def localizar(render, t, fontes):
@@ -107,11 +133,28 @@ def camera(name, keys):
     return matches[0] if matches else None
 
 
-def cortes(text, keys):
+def cortes_detalhado(text, keys):
     if "NON-DROP FRAME" not in text:
         raise ValueError("Este piloto exige EDL NDF a 24000/1001")
     raw = re.findall(r"(?m)^(\d+)\s+\S+\s+V\s+C\s+([\d:]+)\s+([\d:]+)\s+([\d:]+)\s+([\d:]+)\s*\n\* FROM CLIP NAME: ([^\r\n]+)", text)
-    return [(cut, cam, *map(segundos, tc)) for cut,*tc,src in raw if (cam := camera(src, keys))]
+    reconhecidos, excluidos = [], []
+    for cut, *tc, src in raw:
+        cam = camera(src, keys)
+        if cam is None:
+            excluidos.append({"corte": cut, "origem": src.strip(), "motivo": "camera_nao_reconhecida"})
+        else:
+            reconhecidos.append((cut, cam, *map(segundos, tc)))
+    return reconhecidos, excluidos
+
+
+def cortes(text, keys):
+    return cortes_detalhado(text, keys)[0]
+
+
+def selecionar_amostra(total, quantidade):
+    if not 2 <= quantidade <= total:
+        raise ValueError(f"Selecione de 2 a {total} cortes")
+    return {round(i*(total-1)/(quantidade-1)) for i in range(quantidade)}
 
 
 def executar(root, proxy, quantidade=20):
@@ -119,10 +162,16 @@ def executar(root, proxy, quantidade=20):
     if len(paths) < 2:
         raise ValueError("São necessários dois ou mais proxies MP4 com áudio")
     edl, sync, video = root/"timeline.edl", root/"multicam.json", root/"video_1080.mp4"
-    selected = cortes(edl.read_text("utf-8-sig"), paths)
-    if not 2 <= quantidade <= len(selected):
-        raise ValueError(f"Selecione de 2 a {len(selected)} cortes")
-    sample = {round(i*(len(selected)-1)/(quantidade-1)) for i in range(quantidade)}
+    selected, excluidos = cortes_detalhado(edl.read_text("utf-8-sig"), paths)
+    sample = selecionar_amostra(len(selected), quantidade)
+    contagem_cortes = {
+        "lidos": len(selected) + len(excluidos),
+        "reconhecidos": len(selected),
+        "excluidos": len(excluidos),
+        "amostrados": len(sample),
+        "restantes": len(selected) - len(sample),
+        "descartados": excluidos,
+    }
     out = BASE/"resultados"
     out.mkdir(exist_ok=True)
     dest = Path(tempfile.mkdtemp(prefix="midia-", dir=out))
@@ -183,8 +232,8 @@ def executar(root, proxy, quantidade=20):
                 "pares_cobertos":len(covered), "pares_acerto_2s":sum(r["acerto_2s"] for r in covered),
                 "sem_previsao":len(covered)-len(errors), "erro_mediano_s":stats.median(errors) if errors else None,
                 "erro_maximo_s":max(errors,default=None)}
-    report = {"amostra":resumo(True), "restantes":resumo(False), "referencia_audio":ref,
-              "estimativas":pares, "sha256":hashes,
+    report = {"contagem_cortes":contagem_cortes, "amostra":resumo(True), "restantes":resumo(False),
+              "referencia_audio":ref, "estimativas":pares, "sha256":hashes,
               "ffmpeg":subprocess.check_output(["ffmpeg","-version"], text=True).splitlines()[0]}
     (dest/"metricas.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), "utf8")
     print(report["amostra"], report["restantes"])
