@@ -491,6 +491,111 @@ class ContratoCLI(unittest.TestCase):
             self.assertEqual(r_bad.returncode, 2)
             self.assertEqual(self._json_unico(r_bad)["erro"]["fase"], "triagem")
 
+    def test_manifesto_exportacao_saneada_adulteracao_e_limpeza(self):
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            d = Path(td)/"CLIENTE_SECRETO_XYZ"
+            d.mkdir()
+            ipa = d/"amostra_confidencial_999.ipa"
+            plist = plistlib.dumps({"CFBundleIdentifier": "br.privado.MARCADOR_ID_777",
+                                    "CFBundleShortVersionString": "1.0"})
+            self._criar_zip(ipa, [
+                ("Payload/App.app/Info.plist", plist),
+                ("segredo_conteudo_888.txt", b"TEXTO_BRUTO_PRIVADO_666"),
+            ])
+            hash_privado = estudo.sha(ipa)
+            r = self._run("estudo.py", ipa, "--json")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            j = self._json_unico(r)
+            pasta = estudo.BASE/j["pasta"]
+            self.addCleanup(lambda p=pasta: __import__("shutil").rmtree(p, ignore_errors=True))
+
+            # Manifesto privado e estado final coerentes
+            man = json.loads((pasta/"manifesto.json").read_text("utf8"))
+            est = json.loads((pasta/"estado.json").read_text("utf8"))
+            self.assertEqual(man["esquema"], "reverce.manifesto.v1")
+            self.assertEqual(est["manifesto_sha256"], estudo.sha(pasta/"manifesto.json"))
+
+            # Prévia e exportação compartilhável sem nenhum marcador privado
+            r_exp = self._run("estudo.py", "--exportar", pasta, "--json")
+            self.assertEqual(r_exp.returncode, 0, r_exp.stderr)
+            j_exp = self._json_unico(r_exp)
+            self.assertTrue(j_exp["previa"])
+            texto_exp = json.dumps(j_exp["resumo_exportavel"], ensure_ascii=False)
+            for marcador in ("CLIENTE_SECRETO_XYZ", "amostra_confidencial_999", "MARCADOR_ID_777",
+                             "segredo_conteudo_888", "TEXTO_BRUTO_PRIVADO_666", hash_privado):
+                self.assertNotIn(marcador, texto_exp)
+            self.assertTrue(j_exp["resumo_exportavel"]["compartilhavel"])
+            self.assertFalse(j_exp["resumo_exportavel"]["envio_automatico"])
+
+            # Comparação distingue estudo novo de estudo legado
+            legado = Path(td)/"legado"
+            legado.mkdir()
+            for nome in ("resumo.json", "inventario.json", "estudo.md"):
+                (legado/nome).write_bytes((pasta/nome).read_bytes())
+            diff_orig = comparar.comparar(legado, pasta)
+            self.assertEqual(diff_orig["origem_estudos"], {"anterior": "legado", "atual": "novo"})
+
+            # Adulteração de saída em cópia é detectada por comparar e exportar
+            copia = Path(td)/"copia_adulterada"
+            __import__("shutil").copytree(pasta, copia)
+            (copia/"estudo.md").write_text("adulterado\n", encoding="utf8")
+            self.assertEqual(self._run("comparar.py", pasta, copia, "--json").returncode, 4)
+            self.assertEqual(self._run("estudo.py", "--exportar", copia, "--json").returncode, 4)
+
+            # Retenção explícita: recusa fora de resultados/ e remove somente a pasta autorizada
+            self.assertEqual(self._run("estudo.py", "--limpar", copia, "--json").returncode, 2)
+            self.assertTrue(copia.exists())
+            r_limp = self._run("estudo.py", "--limpar", pasta, "--json")
+            self.assertEqual(r_limp.returncode, 0, r_limp.stderr)
+            self.assertTrue(self._json_unico(r_limp)["removido"])
+            self.assertFalse(pasta.exists())
+
+    def test_limites_recursos_timeout_saida_e_fronteira_coleta(self):
+        import time
+        from conteudo import Orcamento
+        # 1. Timeout encerra processo sintético inerte sem travar
+        t0 = time.monotonic()
+        with self.assertRaises(estudo.ErroCLI) as ctx:
+            estudo.executar_controlado([sys.executable, "-c", "import time; time.sleep(30)"], timeout_s=0.4)
+        self.assertEqual(ctx.exception.codigo, 5)
+        self.assertLess(time.monotonic() - t0, 5.0)
+
+        # 2. Teto de bytes de saída interrompe processo barulhento
+        with self.assertRaises(estudo.ErroCLI) as ctx_out:
+            estudo.executar_controlado([sys.executable, "-c", "print('A' * 100000)"], timeout_s=5.0, max_saida=1024)
+        self.assertEqual(ctx_out.exception.codigo, 5)
+
+        # 3. Limite exato vs valor seguinte no orçamento de coleta + estado 'limite' preservando original
+        import io
+        b = Orcamento(max_membro=4, max_total=4, segundos=10)
+        self.assertIsNotNone(b.calcular(io.BytesIO(b"1234"), 4)[0])
+        self.assertEqual(Orcamento(max_membro=4, max_total=10, segundos=10).calcular(io.BytesIO(b"12345"), 5),
+                         (None, "tamanho"))
+
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            d = Path(td)
+            z = d/"alvo.zip"
+            self._criar_zip(z, [("a.txt", b"ok")])
+            antes_sha = estudo.sha(z)
+            out_local = d/"resultados"
+            out_local.mkdir()
+            from unittest.mock import patch
+            def motor_lento(dest, q, timeout_s=300.0):
+                return estudo.executar_controlado([sys.executable, "-c", "import time; time.sleep(30)"],
+                                                  timeout_s=timeout_s, fase="motor")
+            with patch.object(estudo, "OUT", out_local), patch.object(estudo, "iniciar_rea", motor_lento):
+                with self.assertRaises(estudo.ErroCLI) as ctx_est:
+                    estudo.estudar(z, emitir=False, timeout_s=0.4)
+            self.assertEqual(ctx_est.exception.codigo, 5)
+            self.assertEqual(estudo.sha(z), antes_sha)
+            pastas = list(out_local.iterdir())
+            self.assertEqual(len(pastas), 1)
+            est = json.loads((pastas[0]/"estado.json").read_text("utf8"))
+            self.assertEqual(est["status"], "limite")
+            with self.assertRaises(estudo.ErroCLI) as ctx_cmp:
+                comparar.comparar(pastas[0], pastas[0])
+            self.assertEqual(ctx_cmp.exception.codigo, 4)
+
 
 def integrar():
     if not __debug__: raise ValueError("Execute sem -O")
