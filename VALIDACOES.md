@@ -125,3 +125,4 @@ Esta integração usa amostras mínimas, não aplicativos de terceiros. IPA é l
 
 Mudança restrita à documentação, reutilizando REA_NODE e npm-cli.js existentes. Revisão Ponytail: sem nova abstração ou dependência. Foram preservados o manifesto, lock, motor.mjs e estudo.py. O Node global continuou respondendo 24.21.0 depois dos testes.
 
+A instalação foi repetida pelo comando explícito com Node 24.24.0 e npm 11.19.0, aproveitando o cache em L:: `npm ci --ignore-scripts --no-audit --no-fund` terminou com `added 33 packages in 3m` e `NPM_COMPATIVEL_EXIT=0`, sem EBADENGINE. Restou somente o aviso de depreciação transitiva. Após incorporar o relatório ao arquivo já incluído no pacote leve, a suíte final passou novamente: **40 testes em 19,145 s, código 0**. A primeira CI detectou que um relatório separado não entrava na lista positiva da distribuição; os links foram corrigidos sem modificar a lista nem o motor.
