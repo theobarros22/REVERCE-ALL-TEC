@@ -143,7 +143,7 @@ Execute em sequência e registre a saída e o código imediatamente após cada p
 ~~~powershell
 rtk proxy $py314 -B -X utf8 testes.py -v
 if ($LASTEXITCODE -ne 0) { throw 'Falha na suíte principal.' }
-rtk proxy $py -B -X utf8 -m unittest -v test_ghidramcp
+rtk proxy $py -B -X utf8 -m unittest -v ghidra/test_ghidramcp.py
 if ($LASTEXITCODE -ne 0) { throw 'Falha nos controles do adaptador.' }
 rtk proxy $py -B -X utf8 -m pytest -c tools/GhidraMCP/pyproject.toml tools/GhidraMCP/tests -q -m "not ghidra" -p no:cacheprovider
 if ($LASTEXITCODE -ne 0) { throw 'Falha nos unitários upstream.' }

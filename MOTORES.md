@@ -89,7 +89,7 @@ python -B midia.py evento proxies --quantidade 20
 ```
 
 - `visual.py` reduz os quadros para 16 × 9 em cinza a 4 quadros por segundo. Busca os três candidatos mais próximos do centro do corte, com separação de dois segundos por câmera. Grava `busca.json`. Com referência de sincronismo calcula também o erro em outros ângulos. Essa segunda consulta exclui a origem conhecida.
-- `midia.py` combina três consultas visuais com o deslocamento por correlação de áudio. Requer ao menos dois proxies com 56 segundos de áudio comum. Estima a diferença em sete janelas de oito segundos. Descarta picos fracos ou ambíguos. O modelo de deslocamento constante pode falhar em gravações interrompidas e com deriva. Consulte `metricas.json` e `cortes.csv`.
+- `midia.py` combina três consultas visuais com o deslocamento por correlação de áudio. Requer ao menos dois proxies com 2.800 valores úteis de envelope (56,04 s a 50 Hz, considerando os 2 blocos iniciais da diferença). Estima a diferença em sete janelas de oito segundos. Descarta picos fracos ou ambíguos com motivo explícito (`audio_curto`, `silencio`, `repeticao_ou_pico_ambiguo`, `correlacao_fraca` ou `janelas_inconsistentes`) e separa cortes lidos, reconhecidos, excluídos, amostrados e restantes. O modelo de deslocamento constante pode falhar em gravações interrompidas e com deriva. Consulte `metricas.json` e `cortes.csv`.
 
 Use trechos curtos. As imagens reduzidas e os envelopes ficam em memória. Compare as mesmas perguntas e denominadores. Acerto entre três candidatos e acerto da primeira escolha são métricas distintas. Conte cortes ignorados, erros da origem, recusas e erros temporais. Reserve sessões independentes antes de automatizar decisões.
 
