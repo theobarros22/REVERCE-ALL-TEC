@@ -93,7 +93,7 @@ Para componente ausente, siga os canais oficiais e verificações de integridade
 Na raiz do clone:
 
 ~~~powershell
-rtk proxy $node $npmCli install --ignore-scripts --no-package-lock --no-audit --no-fund
+rtk proxy $node $npmCli ci --ignore-scripts --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar o REA local.' }
 rtk proxy $node $npmCli ls rea-agents --depth=0
 if ($LASTEXITCODE -ne 0) { throw 'REA local não confirmado.' }
@@ -216,3 +216,7 @@ MLT (cor/probe.py e cor/depth.py), Playwright em página local e scripts CorRefs
 - O adaptador expõe MCP stdio de leitura; o backend HTTP upstream local não tem token. Não exponha portas nem crie túneis. Não conceda MCP/originais ao reconstrutor. A instalação não comprova isolamento real entre agentes. REA e GhidraMCP usam o mesmo Ghidra; concordância não prova comportamento executado.
 - Entregue relatório PT-BR com caminho, branch, commit, versões, hashes, contagens aprovadas/desmarcadas/falhas, chamadas exercitadas, códigos e limitações. Separe detectado, respondeu e validado com amostra. Marque não testado quando aplicável e indique a próxima ação para cada bloqueio.
 - Antes de publicar, confira git diff --check, diff, links e ausência de material bruto/segredos. Registre o que ficou concluído e o próximo passo para outro agente. Salve apenas documentação saneada no GitHub dentro da autorização recebida e confirme a URL remota.
+
+## Atualização: Node incompatível
+
+Consulte o [procedimento de Node portátil em L:](INSTALACAO.md#node-portátil-no-windows--validação-em-19122026) e a [validação ao vivo de 19/12/2026](VALIDACOES.md). Use o executável explícito via `REA_NODE` e rode o npm como `$node $npmCli ci --ignore-scripts --no-audit --no-fund`, respeitando o lock da raiz. Não confunda seleção pelo PATH com o Node efetivamente usado por `npm.cmd`.
