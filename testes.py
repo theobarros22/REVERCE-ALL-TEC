@@ -196,6 +196,33 @@ class Software(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"checksum"):
                 pacote.componentes(p)
 
+    def test_cpio_orcamento_compartilhado_entre_componentes(self):
+        from conteudo import Orcamento
+        def rec(name, data=b""):
+            name = name.encode()+b"\0"
+            return b"070707"+b"0"*53+f"{len(name):06o}{len(data):011o}".encode()+name+data
+        p1 = gzip.compress(rec("um.bin", b"123456")+rec("TRAILER!!!"), mtime=0)
+        p2 = gzip.compress(rec("dois.bin", b"abcdef")+rec("TRAILER!!!"), mtime=0)
+        d1, d2 = hashlib.sha256(p1).hexdigest(), hashlib.sha256(p2).hexdigest()
+        toc = (
+            f'<xar><toc>'
+            f'<file><name>A.pkg</name><file><name>Payload</name><data><offset>0</offset>'
+            f'<length>{len(p1)}</length><archived-checksum style="sha256">{d1}</archived-checksum></data></file></file>'
+            f'<file><name>B.pkg</name><file><name>Payload</name><data><offset>{len(p1)}</offset>'
+            f'<length>{len(p2)}</length><archived-checksum style="sha256">{d2}</archived-checksum></data></file></file>'
+            f'</toc></xar>'
+        ).encode()
+        packed = zlib.compress(toc)
+        raw = struct.pack(">4sHHQQI", b"xar!", 28, 1, len(packed), len(toc), 0)+packed+p1+p2
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            pkg = Path(td)/"multi.pkg"
+            pkg.write_bytes(raw)
+            comps = pacote.componentes(pkg, orcamento=Orcamento(max_membro=10, max_total=8, segundos=10))
+            self.assertEqual([c["componente"] for c in comps], ["A.pkg", "B.pkg"])
+            self.assertEqual(comps[0]["membros"][0]["sha256"], hashlib.sha256(b"123456").hexdigest())
+            self.assertNotIn("sha256", comps[1]["membros"][0])
+            self.assertEqual(comps[1]["membros"][0]["hash_omitido"], "bytes")
+
     def test_comparar(self):
         with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
             a,b = Path(td)/"a",Path(td)/"b"

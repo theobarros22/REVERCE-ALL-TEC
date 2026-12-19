@@ -8,53 +8,93 @@ from pathlib import Path
 from estudo import ESQUEMA_CLI, ErroCLI, sha
 
 
+def _validar_estado_e_manifesto(d):
+    estado_path = d/"estado.json"
+    if not estado_path.is_file():
+        return "legado"
+    try:
+        estado = json.loads(estado_path.read_text("utf8"))
+    except (OSError, ValueError) as exc:
+        raise ErroCLI("Arquivo estado.json inválido", codigo=4, fase="integridade",
+                      correcao="Refaça o estudo em pasta nova antes de comparar.") from exc
+    if estado.get("status") != "concluido":
+        fase = estado.get("fase", "desconhecida")
+        raise ErroCLI(f"Estudo incompleto ({estado.get('status')}) na fase '{fase}'",
+                      codigo=4, fase="integridade",
+                      correcao="Conclua o estudo antes de comparar ou use --somente-inventario para ZIP comum.")
+    resumo_path = d/"resumo.json"
+    if not resumo_path.is_file():
+        raise ErroCLI("Pasta de estudo incompleta: resumo.json ausente", codigo=4, fase="integridade",
+                      correcao="Refaça o estudo até a conclusão.")
+    if estado.get("resumo_sha256") and sha(resumo_path) != estado["resumo_sha256"]:
+        raise ErroCLI("Resumo divergente do estado final", codigo=4, fase="integridade",
+                      correcao="Descarte a pasta alterada e repita o estudo.")
+    md_path = d/"estudo.md"
+    if estado.get("estudo_md_sha256") and (not md_path.is_file() or sha(md_path) != estado["estudo_md_sha256"]):
+        raise ErroCLI("Relatório estudo.md ausente ou divergente", codigo=4, fase="integridade",
+                      correcao="Descarte a pasta alterada e repita o estudo.")
+    man_path = d/"manifesto.json"
+    if estado.get("manifesto_sha256"):
+        if not man_path.is_file() or sha(man_path) != estado["manifesto_sha256"]:
+            raise ErroCLI("Manifesto ausente ou divergente", codigo=4, fase="integridade",
+                          correcao="Descarte a pasta alterada e repita o estudo.")
+        try:
+            man = json.loads(man_path.read_text("utf8"))
+        except (OSError, ValueError) as exc:
+            raise ErroCLI("Arquivo manifesto.json inválido", codigo=4, fase="integridade",
+                          correcao="Refaça o estudo em pasta nova.") from exc
+        for nome_arq, esperado in man.get("saidas_sha256", {}).items():
+            alvo = d/nome_arq
+            if alvo.resolve().parent != d.resolve() or not alvo.is_file() or sha(alvo) != esperado:
+                raise ErroCLI(f"Saída '{nome_arq}' ausente ou divergente do manifesto", codigo=4, fase="integridade",
+                              correcao="Descarte a cópia alterada e repita o estudo.")
+    return "novo"
+
+
+def _normalizar_inventario(info):
+    members = dict(info.get("membros", {}))
+    hashes = dict(info.get("conteudo", {}))
+    omitidos = dict(info.get("conteudo_omitido", {}))
+    tem_metadado_omissao = "conteudo_omitido" in info
+    def registrar(nome, tamanho, valor=None):
+        if nome in members:
+            raise ErroCLI("Identificador de membro duplicado: "+nome, codigo=4, fase="integridade",
+                          correcao="Corrija o inventário duplicado antes de comparar.")
+        members[nome] = tamanho
+        if valor is not None:
+            hashes[nome] = valor
+    for item in info.get("itens", []):
+        registrar(item["nome"], item["bytes"], item.get("sha256"))
+    for pkg in info.get("pacotes", []):
+        prefix = pkg["nome"]+"::" if pkg.get("nome") else ""
+        if pkg.get("nome") and pkg.get("sha256"):
+            if pkg["nome"] not in members:
+                raise ErroCLI("Pacote ausente do inventário DMG", codigo=4, fase="integridade",
+                              correcao="Refaça a leitura do DMG.")
+            hashes[pkg["nome"]] = pkg["sha256"]
+        for c in pkg["componentes"]:
+            nome = prefix+c["componente"]
+            registrar(nome, c["bytes"], c["sha256"])
+            for item in c.get("membros", []):
+                registrar(nome+"::"+item["nome"], item["bytes"], item.get("sha256"))
+    for v in info.get("origens", {}).values():
+        nome, valor = v["origem"], v["sha256"]
+        if nome in hashes and hashes[nome] != valor:
+            raise ErroCLI("Hashes de conteúdo contraditórios", codigo=4, fase="integridade",
+                          correcao="Descarte o inventário inconsistente e refaça o estudo.")
+        hashes[nome] = valor
+    if hashes.keys() - members.keys():
+        raise ErroCLI("Hash de membro ausente do inventário", codigo=4, fase="integridade",
+                      correcao="Refaça o estudo para restaurar a consistência do inventário.")
+    return members, hashes, omitidos, tem_metadado_omissao
+
+
 def _carregar_com_metadados(d):
     d = Path(d)
     if not d.is_dir():
         raise ErroCLI("Pasta de estudo não encontrada", codigo=2, fase="entrada",
                       correcao="Informe um diretório de estudo existente.")
-    estado_path = d/"estado.json"
-    origem = "legado"
-    if estado_path.is_file():
-        try:
-            estado = json.loads(estado_path.read_text("utf8"))
-        except (OSError, ValueError) as exc:
-            raise ErroCLI("Arquivo estado.json inválido", codigo=4, fase="integridade",
-                          correcao="Refaça o estudo em pasta nova antes de comparar.") from exc
-        if estado.get("status") != "concluido":
-            fase = estado.get("fase", "desconhecida")
-            raise ErroCLI(f"Estudo incompleto ({estado.get('status')}) na fase '{fase}'",
-                          codigo=4, fase="integridade",
-                          correcao="Conclua o estudo antes de comparar ou use --somente-inventario para ZIP comum.")
-        resumo_path = d/"resumo.json"
-        if not resumo_path.is_file():
-            raise ErroCLI("Pasta de estudo incompleta: resumo.json ausente", codigo=4, fase="integridade",
-                          correcao="Refaça o estudo até a conclusão.")
-        if estado.get("resumo_sha256") and sha(resumo_path) != estado["resumo_sha256"]:
-            raise ErroCLI("Resumo divergente do estado final", codigo=4, fase="integridade",
-                          correcao="Descarte a pasta alterada e repita o estudo.")
-        md_path = d/"estudo.md"
-        if estado.get("estudo_md_sha256") and (not md_path.is_file() or sha(md_path) != estado["estudo_md_sha256"]):
-            raise ErroCLI("Relatório estudo.md ausente ou divergente", codigo=4, fase="integridade",
-                          correcao="Descarte a pasta alterada e repita o estudo.")
-        man_path = d/"manifesto.json"
-        if estado.get("manifesto_sha256"):
-            if not man_path.is_file() or sha(man_path) != estado["manifesto_sha256"]:
-                raise ErroCLI("Manifesto ausente ou divergente", codigo=4, fase="integridade",
-                              correcao="Descarte a pasta alterada e repita o estudo.")
-            try:
-                man = json.loads(man_path.read_text("utf8"))
-            except (OSError, ValueError) as exc:
-                raise ErroCLI("Arquivo manifesto.json inválido", codigo=4, fase="integridade",
-                              correcao="Refaça o estudo em pasta nova.") from exc
-            for nome_arq, esperado in man.get("saidas_sha256", {}).items():
-                alvo = d/nome_arq
-                if alvo.resolve().parent != d.resolve() or not alvo.is_file() or sha(alvo) != esperado:
-                    raise ErroCLI(f"Saída '{nome_arq}' ausente ou divergente do manifesto", codigo=4, fase="integridade",
-                                  correcao="Descarte a cópia alterada e repita o estudo.")
-            origem = "novo"
-        else:
-            origem = "novo"
+    origem = _validar_estado_e_manifesto(d)
     resumo_path = d/"resumo.json"
     if not resumo_path.is_file():
         raise ErroCLI("Pasta de estudo incompleta: resumo.json ausente", codigo=4, fase="integridade",
@@ -65,52 +105,19 @@ def _carregar_com_metadados(d):
         raise ErroCLI("Arquivo resumo.json inválido", codigo=4, fase="integridade",
                       correcao="Refaça o estudo em pasta nova antes de comparar.") from exc
     inv = d/"inventario.json"
-    if r.get("inventario_sha256") and (not inv.is_file() or sha(inv)!=r["inventario_sha256"]):
+    if r.get("inventario_sha256") and (not inv.is_file() or sha(inv) != r["inventario_sha256"]):
         raise ErroCLI("Inventário divergente", codigo=4, fase="integridade",
                       correcao="Descarte a pasta alterada e refaça o estudo.")
     if r.get("sintaxe_sha256") and (not (d/"sintaxe.json").is_file() or sha(d/"sintaxe.json") != r["sintaxe_sha256"]):
         raise ErroCLI("Registro de sintaxe divergente", codigo=4, fase="integridade",
                       correcao="Descarte a pasta alterada e refaça o estudo.")
-    for item in r.get("evidencias",[]):
+    for item in r.get("evidencias", []):
         p = d/item["arquivo"]
-        if p.resolve().parent!=d.resolve() or not p.is_file() or sha(p)!=item["sha256"]:
+        if p.resolve().parent != d.resolve() or not p.is_file() or sha(p) != item["sha256"]:
             raise ErroCLI("Evidência ausente ou modificada", codigo=4, fase="integridade",
                           correcao="Descarte a pasta alterada e refaça o estudo.")
     info = json.loads(inv.read_text("utf8")) if inv.exists() else {}
-    members = dict(info.get("membros",{}))
-    hashes = dict(info.get("conteudo",{}))
-    omitidos = dict(info.get("conteudo_omitido",{}))
-    tem_metadado_omissao = "conteudo_omitido" in info
-    def registrar(nome, tamanho, valor=None):
-        if nome in members:
-            raise ErroCLI("Identificador de membro duplicado: "+nome, codigo=4, fase="integridade",
-                          correcao="Corrija o inventário duplicado antes de comparar.")
-        members[nome] = tamanho
-        if valor is not None:
-            hashes[nome] = valor
-    for item in info.get("itens",[]):
-        registrar(item["nome"],item["bytes"],item.get("sha256"))
-    for pkg in info.get("pacotes",[]):
-        prefix = pkg["nome"]+"::" if pkg.get("nome") else ""
-        if pkg.get("nome") and pkg.get("sha256"):
-            if pkg["nome"] not in members:
-                raise ErroCLI("Pacote ausente do inventário DMG", codigo=4, fase="integridade",
-                              correcao="Refaça a leitura do DMG.")
-            hashes[pkg["nome"]] = pkg["sha256"]
-        for c in pkg["componentes"]:
-            nome = prefix+c["componente"]
-            registrar(nome,c["bytes"],c["sha256"])
-            for item in c.get("membros",[]):
-                registrar(nome+"::"+item["nome"],item["bytes"],item.get("sha256"))
-    for v in info.get("origens",{}).values():
-        nome, valor = v["origem"], v["sha256"]
-        if nome in hashes and hashes[nome]!=valor:
-            raise ErroCLI("Hashes de conteúdo contraditórios", codigo=4, fase="integridade",
-                          correcao="Descarte o inventário inconsistente e refaça o estudo.")
-        hashes[nome] = valor
-    if hashes.keys()-members.keys():
-        raise ErroCLI("Hash de membro ausente do inventário", codigo=4, fase="integridade",
-                      correcao="Refaça o estudo para restaurar a consistência do inventário.")
+    members, hashes, omitidos, tem_metadado_omissao = _normalizar_inventario(info)
     return r, members, hashes, omitidos, tem_metadado_omissao, origem
 
 

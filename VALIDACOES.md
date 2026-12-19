@@ -10,6 +10,23 @@ Registro central das validações do laboratório. Cada entrada separa ambiente,
 | 2026-12-17 | PR #4 / #5 | Windows x64, Python 3.14 + 3.13 (GhidraMCP) | 30 testes locais, 5 do adaptador GhidraMCP e leitura PE/ELF | [VALIDACAO-GHIDRA-MCP.md](VALIDACAO-GHIDRA-MCP.md) · [VALIDACAO-GHIDRAMCP-CLONE-LIMPO.md](VALIDACAO-GHIDRAMCP-CLONE-LIMPO.md) |
 | 2026-12-18 | PR #7 (`P0-01`) | GitHub Actions `ubuntu-24.04` (`20261129.29.1`, Python 3.14.10) e `windows-2025` (`20261213.340.1`, Python 3.14.11) | 30/30 testes locais oficiais sem motores externos | [.github/workflows/testes.yml](.github/workflows/testes.yml) |
 | 2026-12-18 | PR #8 (`P0-02`, `P0-03`) | GitHub Actions `ubuntu-24.04` e `windows-2025` (Python 3.14) | 34/34 testes locais (contrato CLI, estado final, ZIP `--somente-inventario` e cobertura) | [.github/workflows/testes.yml](.github/workflows/testes.yml) |
+| 2026-12-19 | PR #9 (`P1-04`, `P1-05`) | GitHub Actions `ubuntu-24.04` e `windows-2025` (Python 3.14) | 35/35 testes únicos (`testes.py` = `unittest discover`), `ghidra/test_ghidramcp.py` isolado e contagens/recusas de mídia | [.github/workflows/testes.yml](.github/workflows/testes.yml) |
+| 2026-12-19 | PR #10 (`P1-02`, `P1-03`) | GitHub Actions `ubuntu-24.04` e `windows-2025` (Python 3.14) | 37/37 testes (manifesto privado, exportação por lista fechada, limites de timeout/saída e encerramento de processos) | [.github/workflows/testes.yml](.github/workflows/testes.yml) |
+| 2026-12-19 | PR #11 (`P1-01`, `P1-06`) | Windows x64 + GitHub Actions `ubuntu-24.04` / `windows-2025` | 38/38 testes, `npm ci --ignore-scripts` idêntico em 2 cópias limpas (33 pacotes), pacote leve 169,8 KB (`< 1 MiB`, 0 links quebrados) | [distribuicao.py](distribuicao.py) · [package-lock.json](package-lock.json) |
+| 2026-12-19 | PR #2 (`P1-07`) | Windows x64 + WSL2 Ubuntu (`bubblewrap 0.11.1`, `Python 3.14.4`) | 13/13 testes reais de isolamento + recusa explícita no Windows + resolução de conflito com `main` | [PR #2](https://github.com/theobarros22/REVERCE-ALL-TEC/pull/2) |
+| 2026-12-19 | PR #12 (`P2-01`, `P2-03`) | Windows x64 (`FFmpeg 9.0`) + GitHub Actions `ubuntu-24.04` / `windows-2025` | 39/39 testes (modularização + orçamento CPIO compartilhado) e piloto sintético reservado em 2 sessões de mídia + cor FFmpeg (MLT separado/pendente) | Seção abaixo |
+
+## Piloto reservado de mídia e cor (`P2-03`, 2026-12-19)
+
+Ensaio sintético controlado com **duas sessões independentes** (sementes distintas, 5 cortes EDL NDF a 24000/1001 por sessão: 4 reconhecidos e 1 câmera ausente descartada) e ensaios de cor em **FFmpeg 9.0** (sem MLT; manter revisão humana antes de automação em gravações reais):
+
+| Sessão sintética | Deslocamento real / estimado | Visual (`visual.py`, origem top-1 / top-3) | Híbrida (`midia.py`, origem / cobertura / recusas) | Erro alt. visual (med / p95 / máx) | Erro alt. híbrida (med / p95 / máx) |
+|---|---:|---|---|---:|---:|
+| `sessao-sintetica-1` | `+0,400 s` / `+0,400 s` | `4/4` / `4/4` | `4/4` / `4/4` / `0` | `26,4455 s` / `52,594 s` / `52,594 s` | `0,1025 s` / `0,1190 s` / `0,1190 s` |
+| `sessao-sintetica-2` | `-0,620 s` / `-0,620 s` | `4/4` / `4/4` | `4/4` / `4/4` / `0` | `20,0410 s` / `32,354 s` / `32,354 s` | `0,1025 s` / `0,1190 s` / `0,1190 s` |
+
+- **Cor — FFmpeg 9.0 (separado de MLT):** `cor/piloto.py` (4.096 pontos RGB linear 0–1, limite `0,002`): LUT 17 máx `0,001635` (p95 `0,001329`), LUT 33 máx `0,000732` (p95 `0,000488`), LUT 65 máx `0,000331` (p95 `0,000074`), controle negativo `vermelho_seletivo` recusado (`aceito=false`, máx `0,1937`). `cor/setores.py`: setor `R` aceito (`forca≈0,35`), controle `dois_setores` recusado (`aceito=false`). `cor/contratos.py`: 12 níveis Y com erro máximo `1` (origem), `1` (substituir) e `0` (desligar).
+- **MLT (`cor/probe.py`, `cor/depth.py`):** não executado nesta rodada; permanece separado dos resultados FFmpeg.
 
 ## Rotas portáteis de início (Linux e Windows)
 

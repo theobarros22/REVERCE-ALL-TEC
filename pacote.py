@@ -168,104 +168,124 @@ class Intervalo:
         return data
 
 
-def componentes(pkg, selecionar=(), salvar=None):
-    """Lê somente o sumário XAR, valida o checksum declarado dos Payloads e percorre CPIO odc."""
-    import gzip
+def ler_toc_xar(f):
+    """Valida cabeçalho XAR e devolve (toc_xml, base_offset_payloads)."""
     import zlib
     import xml.etree.ElementTree as ET
+    magic, header, version, packed, length, _ = struct.unpack(">4sHHQQI", f.read(28))
+    if magic != b"xar!" or version != 1 or header < 28 or max(packed, length) > 16*1024**2:
+        raise ValueError("XAR não suportado")
+    f.seek(header)
+    xml = zlib.decompressobj().decompress(f.read(packed), length+1)
+    if len(xml) != length or b"<!DOCTYPE" in xml.upper():
+        raise ValueError("Índice XAR inválido")
+    return ET.fromstring(xml), header + packed
+
+
+def verificar_payload_xar(f, node, base_offset, tamanho_arquivo):
+    """Confere limites e checksum declarado de um Payload XAR; devolve (offset, size, item) ou None."""
+    payload = next((c for c in node.findall("file") if c.findtext("name")=="Payload"), None)
+    if payload is None:
+        return None
+    off = base_offset + int(payload.findtext("data/offset"))
+    size = int(payload.findtext("data/length"))
+    if off < base_offset or size <= 0 or off+size > tamanho_arquivo:
+        raise ValueError("Payload fora do arquivo")
+    check = payload.find("data/archived-checksum")
+    algo = check.get("style") if check is not None else None
+    if algo not in ("sha1", "sha256", "sha512"):
+        raise ValueError("Checksum ausente ou desconhecido")
+    f.seek(off)
+    h, sha = hashlib.new(algo), hashlib.sha256()
+    rest = size
+    while rest:
+        chunk = f.read(min(rest, 1024**2))
+        if not chunk:
+            raise ValueError("Payload truncado")
+        rest -= len(chunk)
+        h.update(chunk)
+        sha.update(chunk)
+    if h.hexdigest() != check.text.strip().lower():
+        raise ValueError("Divergência no checksum XAR")
+    item = dict(componente=node.findtext("name"), bytes=size, sha256=sha.hexdigest(),
+                checksum_xar=algo, cpio="não suportado")
+    return off, size, item
+
+
+def percorrer_cpio(stream, budget, selecionar=(), salvar=None):
+    """Percorre um fluxo CPIO odc compartilhando o Orcamento recebido."""
     from collections import Counter
+    names = []
+    for _ in range(100000):
+        hdr = stream.read(76)
+        if not names and hdr[:6] != b"070707":
+            return None
+        if len(hdr) != 76 or hdr[:6] != b"070707":
+            raise ValueError("CPIO incompleto")
+        n, size = int(hdr[59:65], 8), int(hdr[65:76], 8)
+        if n < 1 or n > 4096 or stream.tell()+n+size > 5*1024**3:
+            raise ValueError("Limite de leitura do CPIO")
+        raw = stream.read(n)
+        if len(raw) != n or raw[-1:] != b"\0":
+            raise ValueError("Nome CPIO truncado")
+        path = raw[:-1].decode("utf8", "replace")
+        if path == "TRAILER!!!":
+            return dict(cpio="odc", entradas=len(names), extensoes=dict(Counter(
+                Path(x["nome"]).suffix.lower() for x in names if x["bytes"]).most_common(24)),
+                membros=names)
+        # Processa metadados pequenos e cabeçalhos. Sem extrair caminhos CPIO.
+        if not 0 <= size <= 5*1024**3:
+            raise ValueError("Tamanho inválido")
+        meta = path.endswith((".app/Contents/Info.plist", ".json", ".xml", ".cfg")) or "/share/sdkversions/" in path
+        binario = "/Contents/MacOS/" in path or path.endswith((".bundle", ".dylib")) or "/Contents/PlugIns/" in path
+        limit = 65536 if meta else (1024**2 if binario and size <= 1024**2 else 520)
+        if path in selecionar:
+            if size > 40*1024**2:
+                raise ValueError("Membro excede 40 MiB")
+            limit = size
+        inicio = stream.tell()
+        tag = stream.read(min(limit, size))
+        if len(tag) != min(limit, size):
+            raise ValueError("Membro truncado")
+        if path in selecionar:
+            salvar(path, tag)
+        rec = {"nome": path, "bytes": size}
+        rec.update(metadados(path, tag, size))
+        valor, motivo = budget.calcular(stream, size, inicio=tag)
+        if valor is not None:
+            rec["sha256"] = valor
+        elif "sha256" not in rec:
+            rec["hash_omitido"] = motivo
+        names.append(rec)
+        restante = size - (stream.tell() - inicio)
+        if restante:
+            if stream.seek(restante, 1) != inicio + size:
+                raise ValueError("Membro CPIO truncado")
+    raise ValueError("Mais de 100.000 membros")
+
+
+def componentes(pkg, selecionar=(), salvar=None, orcamento=None):
+    """Lê somente o sumário XAR, valida o checksum declarado dos Payloads e percorre CPIO odc."""
+    import gzip
+    tamanho_arquivo = pkg.stat().st_size
     with pkg.open("rb") as f:
-        magic, header, version, packed, length, _ = struct.unpack(">4sHHQQI", f.read(28))
-        if magic != b"xar!" or version != 1 or header < 28 or max(packed,length) > 16*1024**2:
-            raise ValueError("XAR não suportado")
-        f.seek(header)
-        xml = zlib.decompressobj().decompress(f.read(packed),length+1)
-        if len(xml)!=length or b"<!DOCTYPE" in xml.upper():
-            raise ValueError("Índice XAR inválido")
-        toc = ET.fromstring(xml)
+        toc, base_offset = ler_toc_xar(f)
         results = []
-        budget = Orcamento()
+        budget = orcamento or Orcamento()
         for node in toc.findall("./toc/file"):
-            payload = next((c for c in node.findall("file") if c.findtext("name")=="Payload"),None)
-            if payload is None:
+            verificado = verificar_payload_xar(f, node, base_offset, tamanho_arquivo)
+            if verificado is None:
                 continue
-            off = header + packed + int(payload.findtext("data/offset"))
-            size = int(payload.findtext("data/length"))
-            if off < header+packed or size<=0 or off+size>pkg.stat().st_size:
-                raise ValueError("Payload fora do arquivo")
-            check = payload.find("data/archived-checksum")
-            algo = check.get("style") if check is not None else None
-            if algo not in ("sha1","sha256","sha512"):
-                raise ValueError("Checksum ausente ou desconhecido")
-            f.seek(off)
-            h, sha = hashlib.new(algo), hashlib.sha256()
-            rest = size
-            while rest:
-                chunk = f.read(min(rest,1024**2))
-                if not chunk:
-                    raise ValueError("Payload truncado")
-                rest -= len(chunk)
-                h.update(chunk)
-                sha.update(chunk)
-            if h.hexdigest()!=check.text.strip().lower():
-                raise ValueError("Divergência no checksum XAR")
-            item = dict(componente=node.findtext("name"), bytes=size, sha256=sha.hexdigest(),
-                        checksum_xar=algo, cpio="não suportado")
+            off, size, item = verificado
             results.append(item)
             f.seek(off)
-            if f.read(2)!=b"\x1f\x8b":
+            if f.read(2) != b"\x1f\x8b":
                 continue
             f.seek(off)
-            with gzip.GzipFile(fileobj=Intervalo(f,size),mode="rb") as stream:
-                names = []
-                for _ in range(100000):
-                    hdr = stream.read(76)
-                    if not names and hdr[:6]!=b"070707":
-                        break
-                    if len(hdr)!=76 or hdr[:6]!=b"070707":
-                        raise ValueError("CPIO incompleto")
-                    n, size = int(hdr[59:65],8), int(hdr[65:76],8)
-                    if n < 1 or n>4096 or stream.tell()+n+size > 5*1024**3:
-                        raise ValueError("Limite de leitura do CPIO")
-                    raw = stream.read(n)
-                    if len(raw)!=n or raw[-1:]!=b"\0":
-                        raise ValueError("Nome CPIO truncado")
-                    path = raw[:-1].decode("utf8","replace")
-                    if path=="TRAILER!!!":
-                        item.update(cpio="odc", entradas=len(names), extensoes=dict(Counter(
-                            Path(n["nome"]).suffix.lower() for n in names if n["bytes"]).most_common(24)),
-                            membros=names)
-                        break
-                    # Processa metadados pequenos e cabeçalhos. Sem extrair caminhos CPIO.
-                    if not 0 <= size <= 5*1024**3:
-                        raise ValueError("Tamanho inválido")
-                    meta = path.endswith((".app/Contents/Info.plist",".json", ".xml", ".cfg")) or "/share/sdkversions/" in path
-                    binario = "/Contents/MacOS/" in path or path.endswith((".bundle",".dylib")) or "/Contents/PlugIns/" in path
-                    limit = 65536 if meta else (1024**2 if binario and size<=1024**2 else 520)
-                    if path in selecionar:
-                        if size > 40*1024**2:
-                            raise ValueError("Membro excede 40 MiB")
-                        limit = size
-                    inicio = stream.tell()
-                    tag = stream.read(min(limit,size))
-                    if len(tag)!=min(limit,size):
-                        raise ValueError("Membro truncado")
-                    if path in selecionar:
-                        salvar(path, tag)
-                    rec = {"nome":path,"bytes":size}
-                    rec.update(metadados(path,tag,size))
-                    valor, motivo = budget.calcular(stream,size,inicio=tag)
-                    if valor is not None:
-                        rec["sha256"] = valor
-                    elif "sha256" not in rec:
-                        rec["hash_omitido"] = motivo
-                    names.append(rec)
-                    restante = size-(stream.tell()-inicio)
-                    if restante:
-                        if stream.seek(restante,1) != inicio+size:
-                            raise ValueError("Membro CPIO truncado")
-                else:
-                    raise ValueError("Mais de 100.000 membros")
+            with gzip.GzipFile(fileobj=Intervalo(f, size), mode="rb") as stream:
+                cpio_info = percorrer_cpio(stream, budget, selecionar=selecionar, salvar=salvar)
+                if cpio_info:
+                    item.update(cpio_info)
         return results
 
 
