@@ -596,6 +596,31 @@ class ContratoCLI(unittest.TestCase):
                 comparar.comparar(pastas[0], pastas[0])
             self.assertEqual(ctx_cmp.exception.codigo, 4)
 
+    def test_distribuicao_leve_verificavel(self):
+        import distribuicao
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            d = Path(td)
+            z = d/"reverce-all-tec-leve.zip"
+            res = distribuicao.gerar_pacote(z)
+            self.assertLess(res["zip_bytes"], distribuicao.LIMITE_PACOTE_BYTES)
+            self.assertTrue(Path(res["sha256_arquivo"]).is_file())
+            ver = distribuicao.verificar_pacote(z, executar_suite=False)
+            self.assertTrue(ver["ok"])
+            self.assertEqual(ver["links_quebrados"], 0)
+            # Extrai em pasta nova e roda exercício CSV + diagnóstico local sem a árvore original
+            extraido = d/"limpa"
+            with zipfile.ZipFile(z) as zf:
+                zf.extractall(extraido)
+            self.assertFalse((extraido/"apresentacao").exists())
+            self.assertFalse((extraido/"midia-divulgacao").exists())
+            r_mut = subprocess.run([sys.executable, "-B", "-X", "utf8", "biblioteca/mutacoes.py"],
+                                   cwd=extraido, capture_output=True, text=True, encoding="utf8", timeout=30)
+            self.assertEqual(r_mut.returncode, 0, r_mut.stderr)
+            r_diag = subprocess.run([sys.executable, "-B", "-X", "utf8", "estudo.py", "--diagnostico-local", "--json"],
+                                    cwd=extraido, capture_output=True, text=True, encoding="utf8", timeout=30)
+            self.assertEqual(r_diag.returncode, 0, r_diag.stderr)
+            self.assertTrue(json.loads(r_diag.stdout.strip())["ok"])
+
 
 def integrar():
     if not __debug__: raise ValueError("Execute sem -O")

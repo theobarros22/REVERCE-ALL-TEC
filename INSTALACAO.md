@@ -31,13 +31,14 @@ Se o comando `python` não apontar para a versão desejada, use `py -3.14` no lu
 ## 2. Instale o REA no diretório do laboratório
 
 ```powershell
-npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+npm ci --ignore-scripts --no-audit --no-fund
 npm ls rea-agents --depth=0
 node --check motor.mjs
+python -B -X utf8 estudo.py --diagnostico-local --json
 python -B -X utf8 estudo.py
 ```
 
-O manifesto fixa `rea-agents@7.0.0`. O campo `private` impede publicação acidental no registro npm. O motor inicia um servidor MCP próprio por stdio. A inicialização usa o Node ativo e `node_modules/rea-agents/scripts/rea.mjs mcp`. Essa combinação foi testada sem scripts automáticos de instalação. As dependências transitivas podem variar sem arquivo de bloqueio.
+O manifesto fixa `rea-agents@7.0.0` e o arquivo `package-lock.json` na raiz registra a árvore resolvida e as integridades SHA-512 para reprodução limpa com `npm ci --ignore-scripts --no-audit --no-fund`. O campo `private` impede publicação acidental no registro npm. O motor inicia um servidor MCP próprio por stdio usando o Node ativo e `node_modules/rea-agents/scripts/rea.mjs mcp`, com resolução explícita do cliente MCP (`@modelcontextprotocol/client`) e erro legível se o perfil não estiver instalado. Essa combinação foi validada sem scripts automáticos de instalação.
 
 Para usar uma instalação compatível já existente, defina `REA_ROOT` com o caminho absoluto da pasta que contém o `package.json` do pacote REA. Para escolher outro executável Node, use `REA_NODE` e confira se atende ao campo `engines` do manifesto. Um Node incompatível pode encerrar o servidor antes do handshake. Remova essas substituições quando desejar voltar ao padrão.
 

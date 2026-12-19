@@ -10,6 +10,7 @@ __pycache__/
 *.jar
 .env*
 *.log
-package-lock.json
+# Mantém o lock da raiz versionado (perfil REA reproduzível); ignora locks em subpastas.
+*/package-lock.json
 /brag-output/
 /brag-output-en/

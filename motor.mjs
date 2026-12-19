@@ -1,4 +1,5 @@
 // Cliente MCP do próprio REA. A lista de operações é fixa e somente estática.
+import { existsSync } from "node:fs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
@@ -7,8 +8,22 @@ import { join, dirname, resolve, delimiter } from "node:path";
 
 const base = dirname(fileURLToPath(import.meta.url));
 const root = resolve(process.env.REA_ROOT || join(base, "node_modules/rea-agents"));
-const require = createRequire(join(root, "package.json"));
-const sdk = name => import(pathToFileURL(join(root, "node_modules/@modelcontextprotocol/client/dist",name)));
+const reaPkg = join(root, "package.json");
+if (!existsSync(reaPkg)) {
+  console.error("ERR_MODULE_NOT_FOUND: pacote rea-agents ausente; instale com npm ci --ignore-scripts --no-audit --no-fund.");
+  process.exit(1);
+}
+const require = createRequire(reaPkg);
+function sdkPath(name) {
+  for (const dir of [join(root, "node_modules/@modelcontextprotocol/client/dist"),
+                     join(base, "node_modules/@modelcontextprotocol/client/dist")]) {
+    const candidate = join(dir, name);
+    if (existsSync(candidate)) return candidate;
+  }
+  console.error("ERR_MODULE_NOT_FOUND: cliente MCP (@modelcontextprotocol/client) não encontrado na árvore do REA.");
+  process.exit(1);
+}
+const sdk = name => import(pathToFileURL(sdkPath(name)));
 const { Client } = await sdk("index.mjs");
 const { StdioClientTransport } = await sdk("stdio.mjs");
 const dest = resolve(process.argv[2]);
@@ -34,7 +49,8 @@ try {
 
 const client = new Client({name:"reverce-all-tec", version:"1.0.0"});
 const transport = new StdioClientTransport({command:process.execPath, args:[join(root,"scripts","rea.mjs"),"mcp"], cwd:base, env, stderr:"pipe"});
-transport.stderr?.resume();
+let childErr = "";
+transport.stderr?.on("data", chunk => { if (childErr.length < 4096) childErr += chunk.toString("utf8"); });
 const save = (file, value) => writeFile(join(dest,file+".json"), JSON.stringify(value), {flag:"wx"});
 // Segundo leitor de sintaxe para os trechos web. Não resolve imports nem executa o código.
 async function syntax() {
@@ -129,6 +145,9 @@ try {
     case "zip": await retained("inspect_artifact",{path}); break;
     default: throw new Error("Tipo fora do escopo");
   }
+} catch (err) {
+  if (childErr.trim()) console.error(childErr.trim());
+  throw err;
 } finally {
   try { if(opened) await call("close_binary",{}); }
   finally { await client.close(); }
