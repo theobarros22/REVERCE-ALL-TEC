@@ -623,6 +623,17 @@ class ContratoCLI(unittest.TestCase):
                 comparar.comparar(pastas[0], pastas[0])
             self.assertEqual(ctx_cmp.exception.codigo, 4)
 
+    def test_distribuicao_preserva_relatorio_publico_sem_resultados_privados(self):
+        import distribuicao
+        with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
+            raiz = Path(td)
+            for rel in ("equipe/resultados/publico.json", "resultados/privado.json"):
+                alvo = raiz/rel
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                alvo.write_text("{}", encoding="utf8")
+            self.assertEqual(distribuicao.listar_nucleo(raiz),
+                             ["equipe/resultados/publico.json"])
+
     def test_distribuicao_leve_verificavel(self):
         import distribuicao
         with tempfile.TemporaryDirectory(dir=estudo.TMP) as td:
