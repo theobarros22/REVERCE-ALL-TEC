@@ -164,8 +164,11 @@ def gravar_estado(dest, status, tipo, modo, fase=None, **extras):
 
 def diagnostico_local():
     root = _rea_root()
-    rea_ok = ((root/"scripts"/"rea.mjs").is_file() and
-              (root/"node_modules"/"@modelcontextprotocol"/"client"/"dist"/"index.mjs").is_file())
+    sdk_ok = any(
+        (cand/"@modelcontextprotocol"/"client"/"dist"/"index.mjs").is_file()
+        for cand in (root/"node_modules", BASE/"node_modules")
+    )
+    rea_ok = (root/"scripts"/"rea.mjs").is_file() and sdk_ok
     rea_ver = None
     if rea_ok and (root/"package.json").is_file():
         try:
@@ -363,6 +366,9 @@ def iniciar_rea(dest, q, timeout_s=TIMEOUT_PADRAO_S, max_saida=MAX_SAIDA_EXTERNA
         if any(tok in saida for tok in ("ERR_MODULE_NOT_FOUND","Cannot find module","Cannot find package")):
             raise ErroCLI("Módulo Node/REA ausente; a análise assistida não foi concluída", codigo=3, fase="motor",
                           correcao="Instale o perfil Node/REA (INSTALACAO.md) ou use --somente-inventario para ZIP comum.")
+        if "REA requires Node.js" in saida:
+            raise ErroCLI("Versão do Node.js incompatível com rea-agents@7.0.0", codigo=3, fase="motor",
+                          correcao="Use Node 22.23.4+, 24.22.1+ ou 26.12.1+ (ou defina REA_NODE) conforme package.json.")
         raise ErroCLI("O motor REA falhou antes de concluir a análise", codigo=3, fase="motor",
                       correcao="Rode --diagnostico-local para conferir dependências e revise os arquivos da pasta de estudo.")
     amb = dest/"ambiente.json"
