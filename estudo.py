@@ -8,17 +8,21 @@ import platform
 import plistlib
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import zipfile
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 import pacote
-from conteudo import coletar
+from conteudo import Orcamento, coletar
 
 BASE = Path(__file__).resolve().parent
 NODE = os.environ.get("REA_NODE") or "node"
@@ -28,6 +32,16 @@ MIB = 1024**2
 JS = (".js",".cjs",".mjs")
 ESQUEMA_CLI = "reverce.cli.v1"
 ESQUEMA_ESTADO = "reverce.estado.v1"
+ESQUEMA_MANIFESTO = "reverce.manifesto.v1"
+ESQUEMA_EXPORTACAO = "reverce.exportacao.v1"
+TIMEOUT_PADRAO_S = 300.0
+MAX_SAIDA_EXTERNA = 2 * MIB
+_CAMPOS_NUMERICOS_EXPORT = (
+    "membros", "arquivos_regulares", "diretorios", "hashes_calculados",
+    "bytes_regulares", "js_total", "html_total", "html_lidos",
+    "arquivos_com_sintaxe_valida", "modelos_por_extensao",
+    "tensores_listados", "class_count", "type_count", "method_count", "tensor_count",
+)
 
 
 class ErroCLI(ValueError):
@@ -40,6 +54,101 @@ class ErroCLI(ValueError):
 
 def _rea_root():
     return Path(os.environ.get("REA_ROOT") or (BASE/"node_modules"/"rea-agents")).resolve()
+
+
+def _agora_utc():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _revisao_lab():
+    head = BASE/".git"/"HEAD"
+    if not head.is_file():
+        return "sem-git"
+    try:
+        ref = head.read_text("utf8").strip()
+        if ref.startswith("ref: "):
+            alvo = BASE/".git"/ref[5:]
+            if alvo.is_file():
+                return alvo.read_text("utf8").strip()[:12]
+        return ref[:12] if ref else "sem-git"
+    except OSError:
+        return "sem-git"
+
+
+def encerrar_arvore(proc):
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           capture_output=True, timeout=10)
+        except OSError:
+            pass
+        if proc.poll() is None:
+            proc.kill()
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            if proc.poll() is None:
+                proc.kill()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def executar_controlado(cmd, cwd=None, timeout_s=TIMEOUT_PADRAO_S, max_saida=MAX_SAIDA_EXTERNA,
+                        env=None, fase="motor"):
+    if timeout_s <= 0 or max_saida <= 0:
+        raise ErroCLI("Limites de execução devem ser positivos", codigo=2, fase="entrada",
+                      correcao="Informe --timeout maior que zero.")
+    kw = {"cwd": cwd, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "env": env}
+    if os.name == "nt":
+        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kw["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **kw)
+    bufs = [[], []]
+    excedeu = threading.Event()
+    def drenar(stream, idx):
+        total = 0
+        try:
+            while True:
+                bloco = stream.read(min(65536, max(1, max_saida - total + 1)))
+                if not bloco:
+                    break
+                total += len(bloco)
+                if total > max_saida:
+                    excedeu.set()
+                    encerrar_arvore(proc)
+                    break
+                bufs[idx].append(bloco)
+        finally:
+            stream.close()
+    t_out = threading.Thread(target=drenar, args=(proc.stdout, 0), daemon=True)
+    t_err = threading.Thread(target=drenar, args=(proc.stderr, 1), daemon=True)
+    t_out.start()
+    t_err.start()
+    try:
+        proc.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired as exc:
+        encerrar_arvore(proc)
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
+        raise ErroCLI(f"Tempo limite de {timeout_s:g}s excedido na execução externa", codigo=5, fase=fase,
+                      correcao="Reduza o escopo ou ajuste --timeout apenas para insumos controlados.") from exc
+    except KeyboardInterrupt:
+        encerrar_arvore(proc)
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
+        raise
+    t_out.join(timeout=2)
+    t_err.join(timeout=2)
+    if excedeu.is_set():
+        raise ErroCLI(f"Saída externa excedeu o teto de {max_saida} bytes", codigo=5, fase=fase,
+                      correcao="Reduza o volume da leitura; o limite não é ampliado automaticamente.")
+    return proc.returncode, b"".join(bufs[0]).decode("utf8", "replace"), b"".join(bufs[1]).decode("utf8", "replace")
 
 
 def gravar_estado(dest, status, tipo, modo, fase=None, **extras):
@@ -242,14 +351,15 @@ def web(z, entries, tmp, selected):
     return dict(html_total=len(html),html_lidos=len(pages),paginas=pages,origens=mapping)
 
 
-def iniciar_rea(dest,q):
+def iniciar_rea(dest, q, timeout_s=TIMEOUT_PADRAO_S, max_saida=MAX_SAIDA_EXTERNA):
     save(dest/"pedido.json",q)
     if not shutil.which(NODE):
         raise ErroCLI("Node.js não encontrado para o modo assistido", codigo=3, fase="motor",
                       correcao="Instale o Node compatível (INSTALACAO.md) ou use --somente-inventario para ZIP comum.")
-    proc = subprocess.run([NODE,BASE/"motor.mjs",dest],cwd=BASE,capture_output=True,text=True,encoding="utf8")
-    if proc.returncode != 0:
-        saida = (proc.stderr or "") + "\n" + (proc.stdout or "")
+    rc, stdout, stderr = executar_controlado([NODE, str(BASE/"motor.mjs"), str(dest)],
+                                             cwd=BASE, timeout_s=timeout_s, max_saida=max_saida, fase="motor")
+    if rc != 0:
+        saida = stderr + "\n" + stdout
         if any(tok in saida for tok in ("ERR_MODULE_NOT_FOUND","Cannot find module","Cannot find package")):
             raise ErroCLI("Módulo Node/REA ausente; a análise assistida não foi concluída", codigo=3, fase="motor",
                           correcao="Instale o perfil Node/REA (INSTALACAO.md) ou use --somente-inventario para ZIP comum.")
@@ -299,9 +409,13 @@ def extrair(n, report):
             obs[k]=n[k]
 
 
-def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=False, emitir=True):
+def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=False,
+            emitir=True, timeout_s=TIMEOUT_PADRAO_S, orcamento=None):
     OUT.mkdir(exist_ok=True)
     TMP.mkdir(exist_ok=True)
+    if timeout_s <= 0:
+        raise ErroCLI("O limite --timeout deve ser maior que zero", codigo=2, fase="entrada",
+                      correcao="Informe um número positivo de segundos.")
     if somente_inventario and not path:
         raise ErroCLI("Informe um arquivo ZIP local para --somente-inventario", codigo=2, fase="entrada",
                       correcao="Passe o caminho de um arquivo .zip local.")
@@ -327,6 +441,10 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
     modo = ("somente-inventario" if somente_inventario else
             "local" if tipo in ("dmg","pkg","ios") else
             "diagnostico" if tipo == "diagnostico" else "assistido")
+    budget = orcamento or Orcamento()
+    inicio_utc = _agora_utc()
+    t0 = time.monotonic()
+    fases_s = {}
     dest = Path(tempfile.mkdtemp(prefix=tipo+"-",dir=OUT))
     gravar_estado(dest, "em_andamento", tipo, modo, fase="inicio")
     before = sha(p) if p else None
@@ -336,6 +454,7 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
     info, obs = {},report["achados"]
     fase_atual = "inventario"
     try:
+        t_inv = time.monotonic()
         with tempfile.TemporaryDirectory(dir=TMP) as t:
             tmp = Path(t)
             if tipo=="electron":
@@ -354,7 +473,7 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
                     info["membros"] = entries
                     omitidos = {i.filename:("diretorio" if i.is_dir() else "criptografado")
                                 for i in z.infolist() if i.is_dir() or i.flag_bits & 1}
-                    info.update(coletar(entries,z.open,omitidos=omitidos))
+                    info.update(coletar(entries,z.open,orcamento=budget,omitidos=omitidos))
                     if tipo=="site":
                         selected = selecionar(entries,focos,maximo)
                         info.update(web(z,entries,tmp,selected))
@@ -396,11 +515,15 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
                 report["limites"].append("Leitura por 7-Zip e Python. Sem verificação de assinatura, instalação ou teste em macOS.")
             if info:
                 save(dest/"inventario.json",info)
+            fases_s["inventario"] = round(time.monotonic() - t_inv, 4)
             if somente_inventario:
                 report["limites"].append("Modo somente-inventario: coletou apenas inventário e hashes SHA-256 locais, sem acionar REA ou motores externos.")
             elif tipo not in ("dmg","pkg","ios"):
                 fase_atual = "motor"
-                report["ambiente"] = iniciar_rea(dest,q)
+                t_mot = time.monotonic()
+                report["ambiente"] = (iniciar_rea(dest, q) if timeout_s == TIMEOUT_PADRAO_S
+                                      else iniciar_rea(dest, q, timeout_s=timeout_s))
+                fases_s["motor"] = round(time.monotonic() - t_mot, 4)
                 if (dest/"sintaxe.json").is_file():
                     syntax = json.loads((dest/"sintaxe.json").read_bytes())
                     if {k:v["sha256"] for k,v in syntax["files"].items()} != {k:v["sha256"] for k,v in info["origens"].items()}:
@@ -412,7 +535,7 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
                         report["limites"].append("Uma cópia em memória aceitou correções de espaçamento. A hipótese não conta como fonte válida e não foi enviada ao REA.")
                     report["sintaxe_sha256"] = sha(dest/"sintaxe.json")
                 for efile in dest.glob("*.json"):
-                    if efile.stem in ("inventario","pedido","ambiente","close_binary","open_binary","sintaxe","estado"):
+                    if efile.stem in ("inventario","pedido","ambiente","close_binary","open_binary","sintaxe","estado","manifesto"):
                         continue
                     e = json.loads(efile.read_text("utf8"))
                     if not e.get("evidence_id"):
@@ -434,20 +557,43 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
                               correcao="Repita a leitura em cópia imóvel do arquivo.")
         report["integridade"] = "SHA-256 idêntico antes e depois" if p else "sem alvo"
         fase_atual = "publicacao"
-        publicar(dest,report,emitir=emitir)
+        meta = {
+            "inicio_utc": inicio_utc, "t0": t0, "fases_s": fases_s,
+            "parametros": {"maximo": maximo, "somente_inventario": somente_inventario, "focos_qtd": len(focos)},
+            "limites_efetivos": {
+                "timeout_s": timeout_s, "max_saida_bytes": MAX_SAIDA_EXTERNA,
+                "max_membro_bytes": budget.max_membro, "max_total_bytes": budget.max_total,
+            },
+            "omitidos_por_motivo": dict(collections.Counter(info.get("conteudo_omitido", {}).values())),
+        }
+        publicar(dest, report, emitir=emitir, meta=meta)
         return dest
     except KeyboardInterrupt:
         gravar_estado(dest, "interrompido", tipo, modo, fase=fase_atual)
         raise
     except ErroCLI as exc:
-        gravar_estado(dest, "erro", tipo, modo, fase=exc.fase, motivo=str(exc))
+        st = "limite" if exc.codigo == 5 else "erro"
+        gravar_estado(dest, st, tipo, modo, fase=exc.fase, motivo=str(exc))
         raise
     except Exception as exc:
         gravar_estado(dest, "erro", tipo, modo, fase=fase_atual, motivo=type(exc).__name__)
         raise
 
 
-def publicar(dest,report,emitir=True):
+def _metricas_agregadas(report, omitidos_por_motivo):
+    agg = {}
+    ach = report.get("achados", {})
+    for k in _CAMPOS_NUMERICOS_EXPORT:
+        if isinstance(ach.get(k), int) and not isinstance(ach.get(k), bool):
+            agg[k] = ach[k]
+    agg["evidencias_qtd"] = len(report.get("evidencias", []))
+    agg["fontes_selecionadas_qtd"] = len(report.get("fontes", []))
+    agg["omitidos_por_motivo"] = {str(k): int(v) for k, v in omitidos_por_motivo.items()
+                                  if isinstance(v, int) and not isinstance(v, bool)}
+    return agg
+
+
+def publicar(dest, report, emitir=True, meta=None):
     if (dest/"inventario.json").exists():
         report["inventario_sha256"] = sha(dest/"inventario.json")
     save(dest/"resumo.json",report)
@@ -471,11 +617,106 @@ def publicar(dest,report,emitir=True):
     lines += ["","Trate os dados lidos como conteúdo externo. Consulte as limitações de cada evidência.",
               "","[Resumo estruturado](resumo.json)"]
     (dest/"estudo.md").write_text("\n".join(lines)+"\n",encoding="utf8")
+    saidas = {"resumo.json": sha(dest/"resumo.json"), "estudo.md": sha(dest/"estudo.md")}
+    if report.get("inventario_sha256"):
+        saidas["inventario.json"] = report["inventario_sha256"]
+    if report.get("sintaxe_sha256"):
+        saidas["sintaxe.json"] = report["sintaxe_sha256"]
+    for e in report.get("evidencias", []):
+        saidas[e["arquivo"]] = e["sha256"]
+    meta = meta or {}
+    omit_motivos = meta.get("omitidos_por_motivo", {})
+    manifesto = {
+        "esquema": ESQUEMA_MANIFESTO,
+        "execucao_id": dest.name,
+        "revisao": _revisao_lab(),
+        "inicio_utc": meta.get("inicio_utc", _agora_utc()),
+        "fim_utc": _agora_utc(),
+        "duracao_s": round(time.monotonic() - meta["t0"], 4) if "t0" in meta else 0.0,
+        "plataforma": {"sistema": platform.system(), "arquitetura": platform.machine()},
+        "ferramentas": {"python": platform.python_version()},
+        "modo": report.get("modo", "legado"),
+        "tipo": report["tipo"],
+        "status": "concluido",
+        "parametros": meta.get("parametros", {}),
+        "limites_efetivos": meta.get("limites_efetivos", {}),
+        "entrada_sha256": report.get("sha256"),
+        "saidas_sha256": saidas,
+        "metricas_agregadas": _metricas_agregadas(report, omit_motivos),
+        "fases_s": meta.get("fases_s", {}),
+    }
+    save(dest/"manifesto.json", manifesto)
     gravar_estado(dest, "concluido", report["tipo"], report.get("modo","legado"),
-                  resumo_sha256=sha(dest/"resumo.json"), estudo_md_sha256=sha(dest/"estudo.md"))
+                  resumo_sha256=saidas["resumo.json"], estudo_md_sha256=saidas["estudo.md"],
+                  manifesto_sha256=sha(dest/"manifesto.json"))
     if emitir:
         print(dest,flush=True)
         print(json.dumps(report["achados"],ensure_ascii=False)[:1000])
+
+
+def exportar_resumo(pasta, destino=None):
+    d = Path(pasta)
+    if not d.is_dir():
+        raise ErroCLI("Pasta de estudo não encontrada", codigo=2, fase="entrada",
+                      correcao="Informe um diretório de estudo concluído.")
+    estado_p = d/"estado.json"
+    if estado_p.is_file():
+        est = json.loads(estado_p.read_text("utf8"))
+        if est.get("status") != "concluido":
+            raise ErroCLI(f"Estudo incompleto ({est.get('status')}); exportação recusada", codigo=4, fase="integridade",
+                          correcao="Conclua o estudo antes de exportar um resumo compartilhável.")
+        man_p = d/"manifesto.json"
+        if est.get("manifesto_sha256") and (not man_p.is_file() or sha(man_p) != est["manifesto_sha256"]):
+            raise ErroCLI("Manifesto ausente ou divergente", codigo=4, fase="integridade",
+                          correcao="Descarte a pasta alterada e repita o estudo.")
+    res_p = d/"resumo.json"
+    if not res_p.is_file():
+        raise ErroCLI("Pasta de estudo incompleta: resumo.json ausente", codigo=4, fase="integridade",
+                      correcao="Conclua o estudo antes de exportar.")
+    report = json.loads(res_p.read_text("utf8"))
+    man_p = d/"manifesto.json"
+    manifesto = json.loads(man_p.read_text("utf8")) if man_p.is_file() else {}
+    for nome, esperado in manifesto.get("saidas_sha256", {}).items():
+        alvo = d/nome
+        if alvo.resolve().parent != d.resolve() or not alvo.is_file() or sha(alvo) != esperado:
+            raise ErroCLI(f"Saída '{nome}' ausente ou alterada", codigo=4, fase="integridade",
+                          correcao="Descarte a cópia modificada e refaça o estudo.")
+    inv_p = d/"inventario.json"
+    omit_motivos = {}
+    if inv_p.is_file():
+        inv = json.loads(inv_p.read_text("utf8"))
+        omit_motivos = dict(collections.Counter(inv.get("conteudo_omitido", {}).values()))
+    # Projeção estritamente por lista fechada: sem caminhos, nomes de arquivo, hashes privados ou IDs.
+    projecao = {
+        "esquema": ESQUEMA_EXPORTACAO,
+        "compartilhavel": True,
+        "envio_automatico": False,
+        "revisao": manifesto.get("revisao", _revisao_lab()),
+        "modo": report.get("modo", "legado"),
+        "tipo": report["tipo"],
+        "escopo": report.get("escopo", "estático"),
+        "estado": "concluido",
+        "origem": "novo" if manifesto else "legado",
+        "metricas_agregadas": manifesto.get("metricas_agregadas") or _metricas_agregadas(report, omit_motivos),
+        "limites": list(report.get("limites", [])),
+    }
+    if destino is not None:
+        save(Path(destino), projecao)
+    return projecao
+
+
+def limpar_estudo(pasta):
+    d = Path(pasta).resolve()
+    raiz = OUT.resolve()
+    if d.parent != raiz or not d.is_dir():
+        raise ErroCLI("Limpeza permitida apenas para subpastas diretas de resultados/", codigo=2, fase="entrada",
+                      correcao="Informe uma pasta de estudo criada dentro de resultados/.")
+    if not any((d/f).is_file() for f in ("estado.json", "resumo.json", "pedido.json")):
+        raise ErroCLI("Pasta informada não contém marcadores de estudo", codigo=2, fase="entrada",
+                      correcao="Selecione uma pasta gerada por estudo.py.")
+    nome = d.name
+    shutil.rmtree(d)
+    return {"removido": True, "execucao_id": nome}
 
 
 def _emitir_json(obj):
@@ -507,6 +748,11 @@ def main(argv=None):
                     help="Para ZIP comum, gera apenas inventário e hashes SHA-256 locais sem acionar REA")
     ap.add_argument("--diagnostico-local",action="store_true",
                     help="Verifica capacidades locais sem iniciar servidores")
+    ap.add_argument("--timeout",type=float,default=TIMEOUT_PADRAO_S,
+                    help="Tempo limite em segundos para etapas externas")
+    ap.add_argument("--exportar",type=Path,help="Gera resumo compartilhável por lista fechada a partir de uma pasta de estudo")
+    ap.add_argument("--destino",type=Path,help="Arquivo local de saída para --exportar (omitir exibe apenas prévia)")
+    ap.add_argument("--limpar",type=Path,help="Remove explicitamente uma subpasta de estudo dentro de resultados/")
     ap.add_argument("--json",action="store_true",help="Emite um único objeto JSON versionado em stdout")
     try:
         args = ap.parse_args(argv)
@@ -518,8 +764,24 @@ def main(argv=None):
             else:
                 print(json.dumps(diag, ensure_ascii=False, indent=2))
             return 0
+        if args.exportar:
+            proj = exportar_resumo(args.exportar, args.destino)
+            if args.json:
+                _emitir_json({"esquema": ESQUEMA_CLI, "ok": True, "codigo": 0, "comando": "exportar",
+                              "estado": "concluido", "previa": args.destino is None, "resumo_exportavel": proj})
+            else:
+                print(json.dumps(proj, ensure_ascii=False, indent=2))
+            return 0
+        if args.limpar:
+            res = limpar_estudo(args.limpar)
+            if args.json:
+                _emitir_json({"esquema": ESQUEMA_CLI, "ok": True, "codigo": 0, "comando": "limpar",
+                              "estado": "concluido", **res})
+            else:
+                print(json.dumps(res, ensure_ascii=False))
+            return 0
         dest = estudar(args.arquivo, args.foco, args.maximo, args.procedimento,
-                       somente_inventario=args.somente_inventario, emitir=not args.json)
+                       somente_inventario=args.somente_inventario, emitir=not args.json, timeout_s=args.timeout)
         if args.json:
             resumo = json.loads((dest/"resumo.json").read_text("utf8"))
             _emitir_json({

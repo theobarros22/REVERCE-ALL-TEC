@@ -14,6 +14,7 @@ def _carregar_com_metadados(d):
         raise ErroCLI("Pasta de estudo não encontrada", codigo=2, fase="entrada",
                       correcao="Informe um diretório de estudo existente.")
     estado_path = d/"estado.json"
+    origem = "legado"
     if estado_path.is_file():
         try:
             estado = json.loads(estado_path.read_text("utf8"))
@@ -36,6 +37,24 @@ def _carregar_com_metadados(d):
         if estado.get("estudo_md_sha256") and (not md_path.is_file() or sha(md_path) != estado["estudo_md_sha256"]):
             raise ErroCLI("Relatório estudo.md ausente ou divergente", codigo=4, fase="integridade",
                           correcao="Descarte a pasta alterada e repita o estudo.")
+        man_path = d/"manifesto.json"
+        if estado.get("manifesto_sha256"):
+            if not man_path.is_file() or sha(man_path) != estado["manifesto_sha256"]:
+                raise ErroCLI("Manifesto ausente ou divergente", codigo=4, fase="integridade",
+                              correcao="Descarte a pasta alterada e repita o estudo.")
+            try:
+                man = json.loads(man_path.read_text("utf8"))
+            except (OSError, ValueError) as exc:
+                raise ErroCLI("Arquivo manifesto.json inválido", codigo=4, fase="integridade",
+                              correcao="Refaça o estudo em pasta nova.") from exc
+            for nome_arq, esperado in man.get("saidas_sha256", {}).items():
+                alvo = d/nome_arq
+                if alvo.resolve().parent != d.resolve() or not alvo.is_file() or sha(alvo) != esperado:
+                    raise ErroCLI(f"Saída '{nome_arq}' ausente ou divergente do manifesto", codigo=4, fase="integridade",
+                                  correcao="Descarte a cópia alterada e repita o estudo.")
+            origem = "novo"
+        else:
+            origem = "novo"
     resumo_path = d/"resumo.json"
     if not resumo_path.is_file():
         raise ErroCLI("Pasta de estudo incompleta: resumo.json ausente", codigo=4, fase="integridade",
@@ -92,11 +111,11 @@ def _carregar_com_metadados(d):
     if hashes.keys()-members.keys():
         raise ErroCLI("Hash de membro ausente do inventário", codigo=4, fase="integridade",
                       correcao="Refaça o estudo para restaurar a consistência do inventário.")
-    return r, members, hashes, omitidos, tem_metadado_omissao
+    return r, members, hashes, omitidos, tem_metadado_omissao, origem
 
 
 def carregar(d):
-    r, members, hashes, _, _ = _carregar_com_metadados(d)
+    r, members, hashes, _, _, _ = _carregar_com_metadados(d)
     return r, members, hashes
 
 
@@ -160,8 +179,8 @@ def _cobertura(x, y, comuns, om_a, om_b, has_om_a, has_om_b, alterados_conteudo)
 
 
 def comparar(esq,dir_):
-    a,x,hx,om_a,has_om_a = _carregar_com_metadados(esq)
-    b,y,hy,om_b,has_om_b = _carregar_com_metadados(dir_)
+    a,x,hx,om_a,has_om_a,orig_a = _carregar_com_metadados(esq)
+    b,y,hy,om_b,has_om_b,orig_b = _carregar_com_metadados(dir_)
     if a["tipo"]!=b["tipo"] or a["tipo"]=="diagnostico":
         raise ErroCLI("Selecione dois estudos do mesmo formato", codigo=2, fase="comparacao",
                       correcao="Compare duas pastas geradas para o mesmo tipo de arquivo (e não diagnósticos).")
@@ -172,6 +191,7 @@ def comparar(esq,dir_):
     conteudo_alterado = {k for k in comuns if hx[k]!=hy[k]}
     return dict(tipo=a["tipo"],
                 modos={"anterior": a.get("modo","legado"), "atual": b.get("modo","legado")},
+                origem_estudos={"anterior": orig_a, "atual": orig_b},
                 originais_iguais=a["sha256"]==b["sha256"],
                 original_comparado=True,original_alterado=a["sha256"]!=b["sha256"],
                 mesma_selecao=a["fontes"]==b["fontes"],inventario_comparavel=bool(x and y),
