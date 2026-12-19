@@ -11,3 +11,5 @@ __pycache__/
 .env*
 *.log
 package-lock.json
+/brag-output/
+/brag-output-en/

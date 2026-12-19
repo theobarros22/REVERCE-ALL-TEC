@@ -32,6 +32,10 @@ Em `resultados/`, confira `resumo.json` e `estudo.md`. Quando gerados, consulte 
 
 Para reconstrução independente, siga o [fluxo de equipe](equipe/README.md): evidências privadas, SPEC saneada, revisão por regra e construtor em ambiente separado. Os modelos não provisionam isolamento.
 
+### GhidraMCP opcional para aprofundar um nativo
+
+Use [GHIDRA-MCP.md](GHIDRA-MCP.md) para decompilação, chamadas, referências, strings e bytes por MCP stdio. O adaptador `ghidra_mcp_leitura.py` oferece 19 ferramentas de leitura, SHA-256 obrigatório e recusa de operações de escrita. O modo headless dedicado foi validado com PE e ELF no Ghidra 12.2. Ele complementa o REA; não substitui `motor.mjs` nem comprova isolamento do reconstrutor. Veja [resultados e limites](VALIDACAO-GHIDRA-MCP.md).
+
 ## 2. Seleção de componentes e conferência
 
 1. Leia um PKG pelo `estudo.py`. Escolha nomes exatos no inventário. Use `python -B amostra.py pacote.pkg "caminho/interno"`. O coletor atende de 1 a 16 nomes únicos de até 40 MiB cada. Ele usa nomes locais gerados e seleciona a fatia x86_64 quando reconhecida em um binário universal compatível. Consulte `hashes.json`.

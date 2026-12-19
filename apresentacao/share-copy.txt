@@ -1,0 +1,3 @@
+Todo software guarda uma lógica. No REVERCE-ALL-TEC, seguimos evidências, documentamos comportamentos e verificamos resultados. Conheça nosso laboratório de engenharia reversa aplicada e venha colaborar.
+
+https://github.com/theobarros22/REVERCE-ALL-TEC

@@ -57,19 +57,23 @@ wsl -d Ubuntu -- bwrap --version
 
 Se estiverem ausentes, pare e registre a pendência. Em uma máquina nova, o administrador pode preparar o WSL2 conforme a [documentação oficial](https://learn.microsoft.com/en-us/windows/wsl/install) e instalar Python/Bubblewrap pela distribuição. Não instalar automaticamente nem executar o alvo para testar a configuração.
 
-Código, sessões e resultados desta entrega ficam em `L:\PROJETOS\rea-biblioteca-publicacao`. O Ubuntu pré-existente usa um VHD gerenciado pelo Windows em C:. Este trabalho não migrou esse VHD e não promete zero gravação de infraestrutura em C:. A barreira não monta C: no processo reconstrutor.
+> **Perfil de estação:** a validação original registrou resultados em `L:\PROJETOS\rea-biblioteca-publicacao`. Nos comandos abaixo, `$raiz` usa a pasta atual do clone (`(Get-Location).Path`) em um disco de dados fora de `C:`. O Ubuntu pré-existente usa um VHD gerenciado pelo Windows em `C:`; este trabalho não migrou esse VHD e não promete zero gravação de infraestrutura em `C:`. A barreira não monta `C:` no processo reconstrutor.
 
 ## Testar no PC, sem alvo real
 
-Na raiz do clone em L:, cole no PowerShell:
+Na raiz do clone (em disco de dados, fora de `C:`), cole no PowerShell:
 
 ```powershell
+$raiz = (Get-Location).Path
+$raizWsl = (wsl -d Ubuntu -- wslpath -u $raiz).Trim()
 py -3.14 -B -X utf8 testes.py -v
 
-wsl -d Ubuntu -- python3 -I -B /mnt/l/PROJETOS/rea-biblioteca-publicacao/equipe/test_isolamento.py --relatorio /mnt/l/PROJETOS/rea-biblioteca-publicacao/tmp/validacao-isolamento.json
+wsl -d Ubuntu -- python3 -I -B "$raizWsl/equipe/test_isolamento.py" --relatorio "$raizWsl/tmp/validacao-isolamento.json"
 
 if ($LASTEXITCODE -ne 0) { throw "Fronteira nao validada; interrompa." }
 ```
+
+> **Nota sobre testes do núcleo:** `equipe/test_isolamento.py` é uma suíte opcional exclusiva de Linux/WSL2 com `bwrap` e permanece fora da descoberta do núcleo Windows/CI padrão.
 
 A suíte cria apenas arquivos fictícios e um servidor de teste local. Não lê credenciais reais, não executa binários estudados nem toca mouse/teclado. Ela modifica três configurações **somente em memória no teste** para demonstrar que as asserções detectam a fronteira quebrada. Não copie essas configurações para produção.
 
@@ -78,11 +82,12 @@ A suíte cria apenas arquivos fictícios e um servidor de teste local. Não lê 
 Ainda no PowerShell, depois de os testes passarem:
 
 ```powershell
-$raiz = "L:\PROJETOS\rea-biblioteca-publicacao"
+$raiz = (Get-Location).Path
+$raizWsl = (wsl -d Ubuntu -- wslpath -u $raiz).Trim()
 $hashSpec = (py -3.14 -B -X utf8 -c "import hashlib; from pathlib import Path; print(hashlib.sha256(Path('equipe/exemplos/SPEC.md').read_bytes()).hexdigest())").Trim()
 $sessao = "exemplo-" + [guid]::NewGuid().ToString("N")
 
-wsl -d Ubuntu -- python3 -I -S -B /mnt/l/PROJETOS/rea-biblioteca-publicacao/equipe/isolar.py --spec /mnt/l/PROJETOS/rea-biblioteca-publicacao/equipe/exemplos/SPEC.md --sha256 $hashSpec --programa /mnt/l/PROJETOS/rea-biblioteca-publicacao/equipe/exemplos/worker.py --trabalho "/mnt/l/PROJETOS/rea-biblioteca-publicacao/tmp/$sessao" --segundos 10
+wsl -d Ubuntu -- python3 -I -S -B "$raizWsl/equipe/isolar.py" --spec "$raizWsl/equipe/exemplos/SPEC.md" --sha256 $hashSpec --programa "$raizWsl/equipe/exemplos/worker.py" --trabalho "$raizWsl/tmp/$sessao" --segundos 10
 
 if ($LASTEXITCODE -ne 0) { throw "Executor recusou ou falhou; confira stderr.txt da sessao." }
 Get-Content -LiteralPath "$raiz\tmp\$sessao\execucao.json"
