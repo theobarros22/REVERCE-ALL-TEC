@@ -415,6 +415,101 @@ def extrair(n, report):
             obs[k]=n[k]
 
 
+def _ler_inventario_local(tipo, p, tmp, focos, maximo, budget, report, q):
+    info, obs = {}, report["achados"]
+    entries = {}
+    if tipo == "electron":
+        info = asar(p)
+        entries = info["membros"]
+        elegiveis = {k: v for k, v in entries.items() if k not in info["conteudo_omitido"]
+                     or info["conteudo_omitido"][k] not in ("link", "unpacked")}
+        q.update(fontes=selecionar(elegiveis, focos, maximo), arquivoJS=str(p))
+        report["fontes"] = q["fontes"]
+    elif tipo in ("site", "ios", "android", "zip"):
+        with zipfile.ZipFile(p) as z:
+            entries = {i.filename: i.file_size for i in z.infolist()}
+            if len(entries) != len(z.infolist()):
+                raise ErroCLI("ZIP com nomes duplicados", codigo=2, fase="inventario",
+                              correcao="Use um ZIP sem entradas duplicadas.")
+            info["membros"] = entries
+            omitidos = {i.filename: ("diretorio" if i.is_dir() else "criptografado")
+                        for i in z.infolist() if i.is_dir() or i.flag_bits & 1}
+            info.update(coletar(entries, z.open, orcamento=budget, omitidos=omitidos))
+            if tipo == "site":
+                selected = selecionar(entries, focos, maximo)
+                info.update(web(z, entries, tmp, selected))
+                obs.update(html_total=info["html_total"], html_lidos=info["html_lidos"])
+                q.update(fontes=list(info["origens"]), arquivoJS=str(tmp))
+                report["fontes"] = selected
+                report["limites"].append("HTML salvo. Nomes JS temporários podem impedir vínculos entre módulos. Backend e execução desconhecidos.")
+            if tipo == "ios":
+                name = next(n for n in entries if re.fullmatch("Payload/[^/]+[.]app/Info[.]plist", n))
+                plist = plistlib.loads(ler_zip(z, name, 2*MIB))
+                obs.update({k: plist[k] for k in ("CFBundleIdentifier", "CFBundleShortVersionString", "MinimumOSVersion")
+                            if isinstance(plist.get(k), str)})
+    if tipo in ("electron", "site", "android", "zip", "ios"):
+        omit_map = info.get("conteudo_omitido", {})
+        dirs_count = sum(1 for v in omit_map.values() if v == "diretorio")
+        obs.update(membros=len(entries), js_total=sum(k.lower().endswith(JS) for k in entries))
+        if tipo == "zip":
+            obs.update(
+                arquivos_regulares=len(entries) - dirs_count,
+                diretorios=dirs_count,
+                hashes_calculados=len(info.get("conteudo", {})),
+                bytes_regulares=sum(sz for k, sz in entries.items() if omit_map.get(k) != "diretorio"),
+                omitidos_por_motivo=dict(collections.Counter(omit_map.values())),
+            )
+        if tipo in ("electron", "site"):
+            report["limites"].append("Análise estrutural de uma seleção limitada por tamanho e nome. Arquivos não selecionados ficam fora da análise de código.")
+    if tipo in ("dmg", "pkg"):
+        info = pacote.imagem(p, tmp) if tipo == "dmg" else {"pacotes": [{"componentes": pacote.componentes(p)}]}
+        obs.update(formatos=info.get("formatos", ["XAR"]), componentes=[
+            [c["componente"], c.get("entradas")] for pkg in info["pacotes"] for c in pkg["componentes"]])
+        itens = [x for pkg in info["pacotes"] for c in pkg["componentes"] for x in c.get("membros", [])]
+        obs["arquiteturas_por_cabecalho"] = dict(collections.Counter(
+            "+".join(x["arquiteturas"]) for x in itens if x.get("arquiteturas")))
+        obs["apps"] = [x["app"].get("CFBundleExecutable") for x in itens if x.get("app")][:30]
+        obs["sdks_declarados"] = [x["sdk"] for x in itens if "sdk" in x][:50]
+        obs["modelos_por_extensao"] = sum(x["nome"].lower().endswith((".onnx", ".safetensors", ".gguf", ".mlmodel", ".pt")) for x in itens)
+        report["limites"].append("Nomes, SDKs e bibliotecas declaradas não demonstram execução. Arquivos de modelos podem estar encapsulados ou ser fornecidos à parte.")
+        if not itens:
+            report["limites"].append("Sem inventário interno compatível. Consulte o contêiner externo.")
+        report["limites"].append("Leitura por 7-Zip e Python. Sem verificação de assinatura, instalação ou teste em macOS.")
+    return info
+
+
+def _coletar_evidencias_motor(dest, tipo, p, info, report, procedimento):
+    obs = report["achados"]
+    if (dest/"sintaxe.json").is_file():
+        syntax = json.loads((dest/"sintaxe.json").read_bytes())
+        if {k: v["sha256"] for k, v in syntax["files"].items()} != {k: v["sha256"] for k, v in info["origens"].items()}:
+            raise ErroCLI("A seleção JavaScript mudou durante o estudo", codigo=4, fase="integridade",
+                          correcao="Repita a leitura sem modificar arquivos temporários.")
+        obs.update(babel=syntax["versao"], arquivos_com_sintaxe_valida=sum(v["ok"] for v in syntax["files"].values()))
+        obs["falhas_de_sintaxe"] = [info["origens"][k]["origem"] for k, v in syntax["files"].items() if not v["ok"]]
+        if any("hipotese" in v for v in syntax["files"].values()):
+            report["limites"].append("Uma cópia em memória aceitou correções de espaçamento. A hipótese não conta como fonte válida e não foi enviada ao REA.")
+        report["sintaxe_sha256"] = sha(dest/"sintaxe.json")
+    ignorados = ("inventario", "pedido", "ambiente", "close_binary", "open_binary", "sintaxe", "estado", "manifesto")
+    for efile in dest.glob("*.json"):
+        if efile.stem in ignorados:
+            continue
+        e = json.loads(efile.read_text("utf8"))
+        if not e.get("evidence_id"):
+            raise ErroCLI("Faltou ID de evidência em "+efile.name, codigo=4, fase="integridade",
+                          correcao="Revise a resposta do motor antes de considerar o estudo válido.")
+        report["evidencias"].append(dict(arquivo=efile.name, id=e["evidence_id"], sha256=sha(efile),
+                                         motor=e.get("provider")))
+        n = resultado(dest, e, report)
+        if tipo == "nativo":
+            obs.update(procedimento=procedimento, caracteres_pseudocodigo=len(n))
+        elif isinstance(n, dict):
+            extrair(n, report)
+    if p and not report["evidencias"]:
+        raise ErroCLI("O motor não produziu evidências", codigo=3, fase="motor",
+                      correcao="Confira o diagnóstico (--diagnostico-local) e os provedores da família.")
+
+
 def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=False,
             emitir=True, timeout_s=TIMEOUT_PADRAO_S, orcamento=None):
     OUT.mkdir(exist_ok=True)
@@ -457,68 +552,13 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
     q = dict(tipo=tipo, path=str(p), sha256=before, procedimento=procedimento)
     report = dict(tipo=tipo,modo=modo,arquivo=p.name if p else None,sha256=before,escopo="estático",
                   fontes=[],achados={},evidencias=[],limites=["Sem executar o alvo ou validar seu comportamento."])
-    info, obs = {},report["achados"]
+    info = {}
     fase_atual = "inventario"
     try:
         t_inv = time.monotonic()
         with tempfile.TemporaryDirectory(dir=TMP) as t:
             tmp = Path(t)
-            if tipo=="electron":
-                info = asar(p)
-                entries = info["membros"]
-                elegiveis = {k:v for k,v in entries.items() if k not in info["conteudo_omitido"]
-                             or info["conteudo_omitido"][k] not in ("link","unpacked")}
-                q.update(fontes=selecionar(elegiveis,focos,maximo),arquivoJS=str(p))
-                report["fontes"] = q["fontes"]
-            if tipo in ("site","ios","android","zip"):
-                with zipfile.ZipFile(p) as z:
-                    entries = {i.filename:i.file_size for i in z.infolist()}
-                    if len(entries)!=len(z.infolist()):
-                        raise ErroCLI("ZIP com nomes duplicados", codigo=2, fase="inventario",
-                                      correcao="Use um ZIP sem entradas duplicadas.")
-                    info["membros"] = entries
-                    omitidos = {i.filename:("diretorio" if i.is_dir() else "criptografado")
-                                for i in z.infolist() if i.is_dir() or i.flag_bits & 1}
-                    info.update(coletar(entries,z.open,orcamento=budget,omitidos=omitidos))
-                    if tipo=="site":
-                        selected = selecionar(entries,focos,maximo)
-                        info.update(web(z,entries,tmp,selected))
-                        obs.update(html_total=info["html_total"],html_lidos=info["html_lidos"])
-                        q.update(fontes=list(info["origens"]),arquivoJS=str(tmp))
-                        report["fontes"] = selected
-                        report["limites"].append("HTML salvo. Nomes JS temporários podem impedir vínculos entre módulos. Backend e execução desconhecidos.")
-                    if tipo=="ios":
-                        name = next(n for n in entries if re.fullmatch("Payload/[^/]+[.]app/Info[.]plist",n))
-                        plist = plistlib.loads(ler_zip(z,name,2*MIB))
-                        obs.update({k:plist[k] for k in ("CFBundleIdentifier","CFBundleShortVersionString","MinimumOSVersion") if isinstance(plist.get(k),str)})
-            if tipo in ("electron","site","android","zip","ios"):
-                omit_map = info.get("conteudo_omitido",{})
-                dirs_count = sum(1 for v in omit_map.values() if v=="diretorio")
-                obs.update(membros=len(entries),js_total=sum(k.lower().endswith(JS) for k in entries))
-                if tipo=="zip":
-                    obs.update(
-                        arquivos_regulares=len(entries)-dirs_count,
-                        diretorios=dirs_count,
-                        hashes_calculados=len(info.get("conteudo",{})),
-                        bytes_regulares=sum(sz for k,sz in entries.items() if omit_map.get(k)!="diretorio"),
-                        omitidos_por_motivo=dict(collections.Counter(omit_map.values())),
-                    )
-                if tipo in ("electron","site"):
-                    report["limites"].append("Análise estrutural de uma seleção limitada por tamanho e nome. Arquivos não selecionados ficam fora da análise de código.")
-            if tipo in ("dmg","pkg"):
-                info = pacote.imagem(p,tmp) if tipo=="dmg" else {"pacotes":[{"componentes":pacote.componentes(p)}]}
-                obs.update(formatos=info.get("formatos",["XAR"]),componentes=[
-                    [c["componente"],c.get("entradas")] for pkg in info["pacotes"] for c in pkg["componentes"]])
-                itens = [x for pkg in info["pacotes"] for c in pkg["componentes"] for x in c.get("membros",[])]
-                obs["arquiteturas_por_cabecalho"] = dict(collections.Counter(
-                    "+".join(x["arquiteturas"]) for x in itens if x.get("arquiteturas")))
-                obs["apps"] = [x["app"].get("CFBundleExecutable") for x in itens if x.get("app")][:30]
-                obs["sdks_declarados"] = [x["sdk"] for x in itens if "sdk" in x][:50]
-                obs["modelos_por_extensao"] = sum(x["nome"].lower().endswith((".onnx",".safetensors",".gguf",".mlmodel",".pt")) for x in itens)
-                report["limites"].append("Nomes, SDKs e bibliotecas declaradas não demonstram execução. Arquivos de modelos podem estar encapsulados ou ser fornecidos à parte.")
-                if not itens:
-                    report["limites"].append("Sem inventário interno compatível. Consulte o contêiner externo.")
-                report["limites"].append("Leitura por 7-Zip e Python. Sem verificação de assinatura, instalação ou teste em macOS.")
+            info = _ler_inventario_local(tipo, p, tmp, focos, maximo, budget, report, q)
             if info:
                 save(dest/"inventario.json",info)
             fases_s["inventario"] = round(time.monotonic() - t_inv, 4)
@@ -530,33 +570,7 @@ def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=F
                 report["ambiente"] = (iniciar_rea(dest, q) if timeout_s == TIMEOUT_PADRAO_S
                                       else iniciar_rea(dest, q, timeout_s=timeout_s))
                 fases_s["motor"] = round(time.monotonic() - t_mot, 4)
-                if (dest/"sintaxe.json").is_file():
-                    syntax = json.loads((dest/"sintaxe.json").read_bytes())
-                    if {k:v["sha256"] for k,v in syntax["files"].items()} != {k:v["sha256"] for k,v in info["origens"].items()}:
-                        raise ErroCLI("A seleção JavaScript mudou durante o estudo", codigo=4, fase="integridade",
-                                      correcao="Repita a leitura sem modificar arquivos temporários.")
-                    obs.update(babel=syntax["versao"],arquivos_com_sintaxe_valida=sum(v["ok"] for v in syntax["files"].values()))
-                    obs["falhas_de_sintaxe"] = [info["origens"][k]["origem"] for k,v in syntax["files"].items() if not v["ok"]]
-                    if any("hipotese" in v for v in syntax["files"].values()):
-                        report["limites"].append("Uma cópia em memória aceitou correções de espaçamento. A hipótese não conta como fonte válida e não foi enviada ao REA.")
-                    report["sintaxe_sha256"] = sha(dest/"sintaxe.json")
-                for efile in dest.glob("*.json"):
-                    if efile.stem in ("inventario","pedido","ambiente","close_binary","open_binary","sintaxe","estado","manifesto"):
-                        continue
-                    e = json.loads(efile.read_text("utf8"))
-                    if not e.get("evidence_id"):
-                        raise ErroCLI("Faltou ID de evidência em "+efile.name, codigo=4, fase="integridade",
-                                      correcao="Revise a resposta do motor antes de considerar o estudo válido.")
-                    report["evidencias"].append(dict(arquivo=efile.name,id=e["evidence_id"],sha256=sha(efile),
-                                                        motor=e.get("provider")))
-                    n = resultado(dest,e,report)
-                    if tipo=="nativo":
-                        obs.update(procedimento=procedimento,caracteres_pseudocodigo=len(n))
-                    elif isinstance(n,dict):
-                        extrair(n, report)
-                if p and not report["evidencias"]:
-                    raise ErroCLI("O motor não produziu evidências", codigo=3, fase="motor",
-                                  correcao="Confira o diagnóstico (--diagnostico-local) e os provedores da família.")
+                _coletar_evidencias_motor(dest, tipo, p, info, report, procedimento)
             fase_atual = "integridade"
             if p and sha(p)!=before:
                 raise ErroCLI("Arquivo mudou durante a leitura, descarte esta execução", codigo=4, fase="integridade",
