@@ -15,6 +15,25 @@ Registro central das validações do laboratório. Cada entrada separa ambiente,
 | 2026-12-19 | PR #11 (`P1-01`, `P1-06`) | Windows x64 + GitHub Actions `ubuntu-24.04` / `windows-2025` | 38/38 testes, `npm ci --ignore-scripts` idêntico em 2 cópias limpas (33 pacotes), pacote leve 169,8 KB (`< 1 MiB`, 0 links quebrados) | [distribuicao.py](distribuicao.py) · [package-lock.json](package-lock.json) |
 | 2026-12-19 | PR #2 (`P1-07`) | Windows x64 + WSL2 Ubuntu (`bubblewrap 0.11.1`, `Python 3.14.4`) | 13/13 testes reais de isolamento + recusa explícita no Windows + resolução de conflito com `main` | [PR #2](https://github.com/theobarros22/REVERCE-ALL-TEC/pull/2) |
 | 2026-12-19 | PR #12 (`P2-01`, `P2-03`) | Windows x64 (`FFmpeg 9.0`) + GitHub Actions `ubuntu-24.04` / `windows-2025` | 39/39 testes (modularização + orçamento CPIO compartilhado) e piloto sintético reservado em 2 sessões de mídia + cor FFmpeg (MLT separado/pendente) | Seção abaixo |
+| 2026-12-19 | `P2-04` (`rea-agents@7.2.0`) | WSL2 Ubuntu (`Node v24.23.0`, `npm 11.21.3`, `Python 3.14.4`) + GitHub Actions `ubuntu-24.04` / `windows-2025` | Comparação controlada `7.0.0` vs `7.2.0`: `0` vulnerabilidades (`npm audit`), `npm ci` idêntico, sem regressão nos provedores exercitados | Seção abaixo |
+
+## Comparação controlada do REA (`P2-04`, 2026-12-19)
+
+Ensaio em duas cópias isoladas no WSL2 Ubuntu (`Node v24.23.0`, `npm 11.21.3`, `Python 3.14.4`) com o mesmo conjunto sintético, sem scripts automáticos de instalação (`--ignore-scripts`):
+
+| Dimensão | `rea-agents@7.0.0` (referência) | `rea-agents@7.2.0` (candidata promovida) |
+|---|---|---|
+| `@modelcontextprotocol/client` / `@babel/parser` | `2.4.0` / `8.1.3` | `2.4.0` / `8.1.5` |
+| Catálogo MCP / versão de skill | `274` ferramentas / skill `63` | `288` ferramentas / skill `64` |
+| `npm audit` (vulnerabilidades) | `4` (`2` críticas, `2` moderadas — `cross-spawn 7.0.6`, `minimatch 10.2.5`) | **`0`** (`cross-spawn 8.0.0` + `7.1.2`, `minimatch 11.0.10`) |
+| Diagnóstico (`binary_session`) | OK (`2,21 s`) | OK (`exportar_ok=true`) |
+| Safetensors (`inspect_model_artifact`) | OK (`2,34 s`, 1 tensor / 2 params) | OK (`2,74 s`, saída idêntica, `comparar_ok=true`, `exportar_ok=true`) |
+| Site ZIP (`analyze_javascript_application` + Babel) | OK (`4,71 s`, 11 nós AST, 0 falhas) | OK (`3,29 s`, saída idêntica, `comparar_ok=true`, `exportar_ok=true`) |
+| ZIP comum via REA (`inspect_artifact`) | OK (`2,24 s`) | OK (`3,60 s`, saída idêntica, `comparar_ok=true`, `exportar_ok=true`) |
+| Electron ASAR (`analyze_javascript_application`) | OK (`5,44 s`, 8 nós AST, 0 falhas) | OK (`4,32 s`, saída idêntica, `comparar_ok=true`, `exportar_ok=true`) |
+| IPA (`ios`, **leitor local — sem chamar REA**) | OK (`0,07 s`, `modo=local`) | OK (`0,07 s`, `modo=local`) |
+
+- **Limites explícitos da promoção:** `inspect_android_package` (JADX JAR), `nativo` (Ghidra) e `inspect_managed_artifact` (.NET — reportado `available=true` no diagnóstico, mas sem amostra PE+CLR nesta rodada) não foram exercitados em `7.2.0` no WSL2; validar separadamente na estação que possuir JDK/JADX/Ghidra antes de depender dessas famílias em `7.2.0`. Recuo documentado: reverter `package.json` e `package-lock.json` para `7.0.0` caso surja regressão em algum provedor pendente.
 
 ## Piloto reservado de mídia e cor (`P2-03`, 2026-12-19)
 

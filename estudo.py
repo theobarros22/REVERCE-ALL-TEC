@@ -367,7 +367,7 @@ def iniciar_rea(dest, q, timeout_s=TIMEOUT_PADRAO_S, max_saida=MAX_SAIDA_EXTERNA
             raise ErroCLI("Módulo Node/REA ausente; a análise assistida não foi concluída", codigo=3, fase="motor",
                           correcao="Instale o perfil Node/REA (INSTALACAO.md) ou use --somente-inventario para ZIP comum.")
         if "REA requires Node.js" in saida:
-            raise ErroCLI("Versão do Node.js incompatível com rea-agents@7.0.0", codigo=3, fase="motor",
+            raise ErroCLI("Versão do Node.js incompatível com o pacote rea-agents", codigo=3, fase="motor",
                           correcao="Use Node 22.23.4+, 24.22.1+ ou 26.12.1+ (ou defina REA_NODE) conforme package.json.")
         raise ErroCLI("O motor REA falhou antes de concluir a análise", codigo=3, fase="motor",
                       correcao="Rode --diagnostico-local para conferir dependências e revise os arquivos da pasta de estudo.")
