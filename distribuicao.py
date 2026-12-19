@@ -36,7 +36,8 @@ DIRETORIOS_PERMITIDOS = (
     "skills",
 )
 EXTENSOES_PERMITIDAS = {".py", ".mjs", ".java", ".md", ".yml", ".json"}
-IGNORAR_PARTES = {"__pycache__", "resultados", "tmp", "node_modules", ".git"}
+# A pasta raiz resultados/ já fica fora de DIRETORIOS_PERMITIDOS; preserva relatórios públicos em equipe/resultados/.
+IGNORAR_PARTES = {"__pycache__", "tmp", "node_modules", ".git"}
 
 
 def _revisao(raiz):
