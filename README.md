@@ -39,6 +39,17 @@ Estude uma função, registre evidências e teste uma explicação alternativa. 
 2. Na raiz da cópia local, com Python 3.14, rode `python -B -X utf8 testes.py -v`. A suíte local usa amostras sintéticas e dispensa acesso à rede.
 3. Siga [a instalação por capacidade](INSTALACAO.md). Para análise assistida por REA, instale a dependência, confira o diagnóstico e valide um arquivo da família desejada.
 
+### Exemplo mínimo: comparar dois ZIPs sem Node nem REA
+
+```sh
+python -B -X utf8 estudo.py --diagnostico-local --json
+python -B -X utf8 estudo.py --somente-inventario versao-a.zip --json
+python -B -X utf8 estudo.py --somente-inventario versao-b.zip --json
+python -B -X utf8 comparar.py resultados/zip-anterior resultados/zip-atual --json
+```
+
+O modo `--somente-inventario` reutiliza a coleta local de hashes SHA-256 para ZIP comum, grava o estado final em `estado.json` por último e permite ao `comparar.py` explicar a cobertura (`arquivos_comparados/arquivos_regulares_comuns`, diretórios fora do cálculo, bytes por lado e motivos de omissão). Sem essa opção, o estudo assistido continua exigindo o perfil Node/REA.
+
 ## O que acompanha o laboratório
 
 <p align="center">

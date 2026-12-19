@@ -4,10 +4,13 @@ import os
 import collections
 import hashlib
 import json
+import platform
 import plistlib
 import re
+import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zipfile
 from html.parser import HTMLParser
@@ -23,6 +26,60 @@ OUT = BASE/"resultados"
 TMP = BASE/"tmp"
 MIB = 1024**2
 JS = (".js",".cjs",".mjs")
+ESQUEMA_CLI = "reverce.cli.v1"
+ESQUEMA_ESTADO = "reverce.estado.v1"
+
+
+class ErroCLI(ValueError):
+    def __init__(self, mensagem, codigo=2, fase="entrada", correcao=None):
+        super().__init__(mensagem)
+        self.codigo = codigo
+        self.fase = fase
+        self.correcao = correcao or "Revise os argumentos e tente novamente."
+
+
+def _rea_root():
+    return Path(os.environ.get("REA_ROOT") or (BASE/"node_modules"/"rea-agents")).resolve()
+
+
+def gravar_estado(dest, status, tipo, modo, fase=None, **extras):
+    dados = {"esquema": ESQUEMA_ESTADO, "status": status, "tipo": tipo, "modo": modo}
+    if fase is not None:
+        dados["fase"] = fase
+    dados.update(extras)
+    alvo = dest/"estado.json"
+    tmp = dest/".estado.json.tmp"
+    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf8")
+    os.replace(tmp, alvo)
+
+
+def diagnostico_local():
+    root = _rea_root()
+    rea_ok = ((root/"scripts"/"rea.mjs").is_file() and
+              (root/"node_modules"/"@modelcontextprotocol"/"client"/"dist"/"index.mjs").is_file())
+    rea_ver = None
+    if rea_ok and (root/"package.json").is_file():
+        try:
+            rea_ver = json.loads((root/"package.json").read_text("utf8")).get("version")
+        except (OSError, ValueError):
+            rea_ver = None
+    jadx = Path(os.environ.get("REA_JADX_MCP_JAR") or (BASE/"tools"/"jadx-headless-mcp-0.8.0-all.jar"))
+    sz_env = os.environ.get("SEVENZIP")
+    sz_ok = bool((sz_env and Path(sz_env).is_file()) or shutil.which("7z"))
+    return {
+        "modo": "diagnostico-local",
+        "servidores_iniciados": False,
+        "capacidades": {
+            "python": {"estado": "validado", "versao": platform.python_version()},
+            "node": {"estado": "detectado" if shutil.which(NODE) else "ausente"},
+            "rea": {"estado": "detectado" if rea_ok else "ausente",
+                    **({"versao": rea_ver} if rea_ver else {})},
+            "jadx_jar": {"estado": "detectado" if jadx.is_file() else "ausente"},
+            "sevenzip": {"estado": "detectado" if sz_ok else "ausente"},
+            "ffmpeg": {"estado": "detectado" if shutil.which("ffmpeg") else "ausente"},
+        },
+        "modos_locais": ["ios", "pkg", "zip (--somente-inventario)"],
+    }
 
 
 def save(p, val):
@@ -187,8 +244,22 @@ def web(z, entries, tmp, selected):
 
 def iniciar_rea(dest,q):
     save(dest/"pedido.json",q)
-    subprocess.run([NODE,BASE/"motor.mjs",dest],cwd=BASE,check=True)
-    return json.loads((dest/"ambiente.json").read_text("utf8"))
+    if not shutil.which(NODE):
+        raise ErroCLI("Node.js não encontrado para o modo assistido", codigo=3, fase="motor",
+                      correcao="Instale o Node compatível (INSTALACAO.md) ou use --somente-inventario para ZIP comum.")
+    proc = subprocess.run([NODE,BASE/"motor.mjs",dest],cwd=BASE,capture_output=True,text=True,encoding="utf8")
+    if proc.returncode != 0:
+        saida = (proc.stderr or "") + "\n" + (proc.stdout or "")
+        if any(tok in saida for tok in ("ERR_MODULE_NOT_FOUND","Cannot find module","Cannot find package")):
+            raise ErroCLI("Módulo Node/REA ausente; a análise assistida não foi concluída", codigo=3, fase="motor",
+                          correcao="Instale o perfil Node/REA (INSTALACAO.md) ou use --somente-inventario para ZIP comum.")
+        raise ErroCLI("O motor REA falhou antes de concluir a análise", codigo=3, fase="motor",
+                      correcao="Rode --diagnostico-local para conferir dependências e revise os arquivos da pasta de estudo.")
+    amb = dest/"ambiente.json"
+    if not amb.is_file():
+        raise ErroCLI("O motor REA não gravou ambiente.json", codigo=3, fase="motor",
+                      correcao="Rode --diagnostico-local e valide a instalação do perfil Node/REA.")
+    return json.loads(amb.read_text("utf8"))
 
 
 def resultado(dest, e, report):
@@ -228,103 +299,155 @@ def extrair(n, report):
             obs[k]=n[k]
 
 
-def estudar(path, focos=(), maximo=6, procedimento="entry"):
+def estudar(path, focos=(), maximo=6, procedimento="entry", somente_inventario=False, emitir=True):
     OUT.mkdir(exist_ok=True)
     TMP.mkdir(exist_ok=True)
-    if path and (str(path).startswith(("\\\\","//")) or not path.is_file()):
-        raise ValueError("Informe arquivo local existente")
+    if somente_inventario and not path:
+        raise ErroCLI("Informe um arquivo ZIP local para --somente-inventario", codigo=2, fase="entrada",
+                      correcao="Passe o caminho de um arquivo .zip local.")
+    if path and str(path).startswith(("\\\\","//")):
+        raise ErroCLI("Informe arquivo local existente", codigo=2, fase="entrada",
+                      correcao="Forneça um caminho local fora de compartilhamentos de rede.")
+    if path and not path.is_file():
+        raise ErroCLI("Arquivo local não encontrado", codigo=2, fase="entrada",
+                      correcao="Verifique o caminho informado e confirme que o arquivo existe.")
     p = path.resolve() if path else None
-    tipo = formato(p) if p else "diagnostico"
+    if p and p.stat().st_size == 0:
+        raise ErroCLI("Arquivo vazio; formato não reconhecido", codigo=2, fase="triagem",
+                      correcao="Forneça um arquivo local não vazio em formato compatível.")
+    try:
+        tipo = formato(p) if p else "diagnostico"
+    except ValueError as exc:
+        raise ErroCLI(str(exc), codigo=2, fase="triagem",
+                      correcao="Forneça um arquivo local compatível (ZIP, IPA, APK, ASAR, PKG, DMG, PE, ELF, GGUF ou Safetensors).") from exc
+    if somente_inventario and tipo != "zip":
+        raise ErroCLI(f"Modo --somente-inventario disponível apenas para ZIP comum (detectado: {tipo})",
+                      codigo=2, fase="triagem",
+                      correcao="Remova --somente-inventario para usar o fluxo próprio dessa família.")
+    modo = ("somente-inventario" if somente_inventario else
+            "local" if tipo in ("dmg","pkg","ios") else
+            "diagnostico" if tipo == "diagnostico" else "assistido")
     dest = Path(tempfile.mkdtemp(prefix=tipo+"-",dir=OUT))
-    print(dest,flush=True)
+    gravar_estado(dest, "em_andamento", tipo, modo, fase="inicio")
     before = sha(p) if p else None
     q = dict(tipo=tipo, path=str(p), sha256=before, procedimento=procedimento)
-    report = dict(tipo=tipo,arquivo=p.name if p else None,sha256=before,escopo="estático",
+    report = dict(tipo=tipo,modo=modo,arquivo=p.name if p else None,sha256=before,escopo="estático",
                   fontes=[],achados={},evidencias=[],limites=["Sem executar o alvo ou validar seu comportamento."])
     info, obs = {},report["achados"]
-    with tempfile.TemporaryDirectory(dir=TMP) as t:
-        tmp = Path(t)
-        if tipo=="electron":
-            info = asar(p)
-            entries = info["membros"]
-            elegiveis = {k:v for k,v in entries.items() if k not in info["conteudo_omitido"]
-                         or info["conteudo_omitido"][k] not in ("link","unpacked")}
-            q.update(fontes=selecionar(elegiveis,focos,maximo),arquivoJS=str(p))
-            report["fontes"] = q["fontes"]
-        if tipo in ("site","ios","android","zip"):
-            with zipfile.ZipFile(p) as z:
-                entries = {i.filename:i.file_size for i in z.infolist()}
-                if len(entries)!=len(z.infolist()):
-                    raise ValueError("ZIP com nomes duplicados")
-                info["membros"] = entries
-                omitidos = {i.filename:("diretorio" if i.is_dir() else "criptografado")
-                            for i in z.infolist() if i.is_dir() or i.flag_bits & 1}
-                info.update(coletar(entries,z.open,omitidos=omitidos))
-                if tipo=="site":
-                    selected = selecionar(entries,focos,maximo)
-                    info.update(web(z,entries,tmp,selected))
-                    obs.update(html_total=info["html_total"],html_lidos=info["html_lidos"])
-                    q.update(fontes=list(info["origens"]),arquivoJS=str(tmp))
-                    report["fontes"] = selected
-                    report["limites"].append("HTML salvo. Nomes JS temporários podem impedir vínculos entre módulos. Backend e execução desconhecidos.")
-                if tipo=="ios":
-                    name = next(n for n in entries if re.fullmatch("Payload/[^/]+[.]app/Info[.]plist",n))
-                    plist = plistlib.loads(ler_zip(z,name,2*MIB))
-                    obs.update({k:plist[k] for k in ("CFBundleIdentifier","CFBundleShortVersionString","MinimumOSVersion") if isinstance(plist.get(k),str)})
-        if tipo in ("electron","site","android","zip","ios"):
-            obs.update(membros=len(entries),js_total=sum(k.lower().endswith(JS) for k in entries))
-            if tipo in ("electron","site"):
-                report["limites"].append("Análise estrutural de uma seleção limitada por tamanho e nome. Arquivos não selecionados ficam fora da análise de código.")
-        if tipo in ("dmg","pkg"):
-            info = pacote.imagem(p,tmp) if tipo=="dmg" else {"pacotes":[{"componentes":pacote.componentes(p)}]}
-            obs.update(formatos=info.get("formatos",["XAR"]),componentes=[
-                [c["componente"],c.get("entradas")] for pkg in info["pacotes"] for c in pkg["componentes"]])
-            itens = [x for pkg in info["pacotes"] for c in pkg["componentes"] for x in c.get("membros",[])]
-            obs["arquiteturas_por_cabecalho"] = dict(collections.Counter(
-                "+".join(x["arquiteturas"]) for x in itens if x.get("arquiteturas")))
-            obs["apps"] = [x["app"].get("CFBundleExecutable") for x in itens if x.get("app")][:30]
-            obs["sdks_declarados"] = [x["sdk"] for x in itens if "sdk" in x][:50]
-            obs["modelos_por_extensao"] = sum(x["nome"].lower().endswith((".onnx",".safetensors",".gguf",".mlmodel",".pt")) for x in itens)
-            report["limites"].append("Nomes, SDKs e bibliotecas declaradas não demonstram execução. Arquivos de modelos podem estar encapsulados ou ser fornecidos à parte.")
-            if not itens:
-                report["limites"].append("Sem inventário interno compatível. Consulte o contêiner externo.")
-            report["limites"].append("Leitura por 7-Zip e Python. Sem verificação de assinatura, instalação ou teste em macOS.")
-        if info:
-            save(dest/"inventario.json",info)
-        if tipo not in ("dmg","pkg","ios"):
-            report["ambiente"] = iniciar_rea(dest,q)
-            if (dest/"sintaxe.json").is_file():
-                syntax = json.loads((dest/"sintaxe.json").read_bytes())
-                if {k:v["sha256"] for k,v in syntax["files"].items()} != {k:v["sha256"] for k,v in info["origens"].items()}:
-                    raise ValueError("A seleção JavaScript mudou durante o estudo")
-                obs.update(babel=syntax["versao"],arquivos_com_sintaxe_valida=sum(v["ok"] for v in syntax["files"].values()))
-                obs["falhas_de_sintaxe"] = [info["origens"][k]["origem"] for k,v in syntax["files"].items() if not v["ok"]]
-                if any("hipotese" in v for v in syntax["files"].values()):
-                    report["limites"].append("Uma cópia em memória aceitou correções de espaçamento. A hipótese não conta como fonte válida e não foi enviada ao REA.")
-                report["sintaxe_sha256"] = sha(dest/"sintaxe.json")
-            for efile in dest.glob("*.json"):
-                if efile.stem in ("inventario","pedido","ambiente","close_binary","open_binary","sintaxe"):
-                    continue
-                e = json.loads(efile.read_text("utf8"))
-                if not e.get("evidence_id"):
-                    raise ValueError("Faltou ID de evidência em "+efile.name)
-                report["evidencias"].append(dict(arquivo=efile.name,id=e["evidence_id"],sha256=sha(efile),
-                                                    motor=e.get("provider")))
-                n = resultado(dest,e,report)
-                if tipo=="nativo":
-                    obs.update(procedimento=procedimento,caracteres_pseudocodigo=len(n))
-                elif isinstance(n,dict):
-                    extrair(n, report)
-            if p and not report["evidencias"]:
-                raise ValueError("O motor não produziu evidências")
-        if p and sha(p)!=before:
-            raise ValueError("Arquivo mudou durante a leitura, descarte esta execução")
-    report["integridade"] = "SHA-256 idêntico antes e depois" if p else "sem alvo"
-    publicar(dest,report)
-    return dest
+    fase_atual = "inventario"
+    try:
+        with tempfile.TemporaryDirectory(dir=TMP) as t:
+            tmp = Path(t)
+            if tipo=="electron":
+                info = asar(p)
+                entries = info["membros"]
+                elegiveis = {k:v for k,v in entries.items() if k not in info["conteudo_omitido"]
+                             or info["conteudo_omitido"][k] not in ("link","unpacked")}
+                q.update(fontes=selecionar(elegiveis,focos,maximo),arquivoJS=str(p))
+                report["fontes"] = q["fontes"]
+            if tipo in ("site","ios","android","zip"):
+                with zipfile.ZipFile(p) as z:
+                    entries = {i.filename:i.file_size for i in z.infolist()}
+                    if len(entries)!=len(z.infolist()):
+                        raise ErroCLI("ZIP com nomes duplicados", codigo=2, fase="inventario",
+                                      correcao="Use um ZIP sem entradas duplicadas.")
+                    info["membros"] = entries
+                    omitidos = {i.filename:("diretorio" if i.is_dir() else "criptografado")
+                                for i in z.infolist() if i.is_dir() or i.flag_bits & 1}
+                    info.update(coletar(entries,z.open,omitidos=omitidos))
+                    if tipo=="site":
+                        selected = selecionar(entries,focos,maximo)
+                        info.update(web(z,entries,tmp,selected))
+                        obs.update(html_total=info["html_total"],html_lidos=info["html_lidos"])
+                        q.update(fontes=list(info["origens"]),arquivoJS=str(tmp))
+                        report["fontes"] = selected
+                        report["limites"].append("HTML salvo. Nomes JS temporários podem impedir vínculos entre módulos. Backend e execução desconhecidos.")
+                    if tipo=="ios":
+                        name = next(n for n in entries if re.fullmatch("Payload/[^/]+[.]app/Info[.]plist",n))
+                        plist = plistlib.loads(ler_zip(z,name,2*MIB))
+                        obs.update({k:plist[k] for k in ("CFBundleIdentifier","CFBundleShortVersionString","MinimumOSVersion") if isinstance(plist.get(k),str)})
+            if tipo in ("electron","site","android","zip","ios"):
+                omit_map = info.get("conteudo_omitido",{})
+                dirs_count = sum(1 for v in omit_map.values() if v=="diretorio")
+                obs.update(membros=len(entries),js_total=sum(k.lower().endswith(JS) for k in entries))
+                if tipo=="zip":
+                    obs.update(
+                        arquivos_regulares=len(entries)-dirs_count,
+                        diretorios=dirs_count,
+                        hashes_calculados=len(info.get("conteudo",{})),
+                        bytes_regulares=sum(sz for k,sz in entries.items() if omit_map.get(k)!="diretorio"),
+                        omitidos_por_motivo=dict(collections.Counter(omit_map.values())),
+                    )
+                if tipo in ("electron","site"):
+                    report["limites"].append("Análise estrutural de uma seleção limitada por tamanho e nome. Arquivos não selecionados ficam fora da análise de código.")
+            if tipo in ("dmg","pkg"):
+                info = pacote.imagem(p,tmp) if tipo=="dmg" else {"pacotes":[{"componentes":pacote.componentes(p)}]}
+                obs.update(formatos=info.get("formatos",["XAR"]),componentes=[
+                    [c["componente"],c.get("entradas")] for pkg in info["pacotes"] for c in pkg["componentes"]])
+                itens = [x for pkg in info["pacotes"] for c in pkg["componentes"] for x in c.get("membros",[])]
+                obs["arquiteturas_por_cabecalho"] = dict(collections.Counter(
+                    "+".join(x["arquiteturas"]) for x in itens if x.get("arquiteturas")))
+                obs["apps"] = [x["app"].get("CFBundleExecutable") for x in itens if x.get("app")][:30]
+                obs["sdks_declarados"] = [x["sdk"] for x in itens if "sdk" in x][:50]
+                obs["modelos_por_extensao"] = sum(x["nome"].lower().endswith((".onnx",".safetensors",".gguf",".mlmodel",".pt")) for x in itens)
+                report["limites"].append("Nomes, SDKs e bibliotecas declaradas não demonstram execução. Arquivos de modelos podem estar encapsulados ou ser fornecidos à parte.")
+                if not itens:
+                    report["limites"].append("Sem inventário interno compatível. Consulte o contêiner externo.")
+                report["limites"].append("Leitura por 7-Zip e Python. Sem verificação de assinatura, instalação ou teste em macOS.")
+            if info:
+                save(dest/"inventario.json",info)
+            if somente_inventario:
+                report["limites"].append("Modo somente-inventario: coletou apenas inventário e hashes SHA-256 locais, sem acionar REA ou motores externos.")
+            elif tipo not in ("dmg","pkg","ios"):
+                fase_atual = "motor"
+                report["ambiente"] = iniciar_rea(dest,q)
+                if (dest/"sintaxe.json").is_file():
+                    syntax = json.loads((dest/"sintaxe.json").read_bytes())
+                    if {k:v["sha256"] for k,v in syntax["files"].items()} != {k:v["sha256"] for k,v in info["origens"].items()}:
+                        raise ErroCLI("A seleção JavaScript mudou durante o estudo", codigo=4, fase="integridade",
+                                      correcao="Repita a leitura sem modificar arquivos temporários.")
+                    obs.update(babel=syntax["versao"],arquivos_com_sintaxe_valida=sum(v["ok"] for v in syntax["files"].values()))
+                    obs["falhas_de_sintaxe"] = [info["origens"][k]["origem"] for k,v in syntax["files"].items() if not v["ok"]]
+                    if any("hipotese" in v for v in syntax["files"].values()):
+                        report["limites"].append("Uma cópia em memória aceitou correções de espaçamento. A hipótese não conta como fonte válida e não foi enviada ao REA.")
+                    report["sintaxe_sha256"] = sha(dest/"sintaxe.json")
+                for efile in dest.glob("*.json"):
+                    if efile.stem in ("inventario","pedido","ambiente","close_binary","open_binary","sintaxe","estado"):
+                        continue
+                    e = json.loads(efile.read_text("utf8"))
+                    if not e.get("evidence_id"):
+                        raise ErroCLI("Faltou ID de evidência em "+efile.name, codigo=4, fase="integridade",
+                                      correcao="Revise a resposta do motor antes de considerar o estudo válido.")
+                    report["evidencias"].append(dict(arquivo=efile.name,id=e["evidence_id"],sha256=sha(efile),
+                                                        motor=e.get("provider")))
+                    n = resultado(dest,e,report)
+                    if tipo=="nativo":
+                        obs.update(procedimento=procedimento,caracteres_pseudocodigo=len(n))
+                    elif isinstance(n,dict):
+                        extrair(n, report)
+                if p and not report["evidencias"]:
+                    raise ErroCLI("O motor não produziu evidências", codigo=3, fase="motor",
+                                  correcao="Confira o diagnóstico (--diagnostico-local) e os provedores da família.")
+            fase_atual = "integridade"
+            if p and sha(p)!=before:
+                raise ErroCLI("Arquivo mudou durante a leitura, descarte esta execução", codigo=4, fase="integridade",
+                              correcao="Repita a leitura em cópia imóvel do arquivo.")
+        report["integridade"] = "SHA-256 idêntico antes e depois" if p else "sem alvo"
+        fase_atual = "publicacao"
+        publicar(dest,report,emitir=emitir)
+        return dest
+    except KeyboardInterrupt:
+        gravar_estado(dest, "interrompido", tipo, modo, fase=fase_atual)
+        raise
+    except ErroCLI as exc:
+        gravar_estado(dest, "erro", tipo, modo, fase=exc.fase, motivo=str(exc))
+        raise
+    except Exception as exc:
+        gravar_estado(dest, "erro", tipo, modo, fase=fase_atual, motivo=type(exc).__name__)
+        raise
 
 
-def publicar(dest,report):
+def publicar(dest,report,emitir=True):
     if (dest/"inventario.json").exists():
         report["inventario_sha256"] = sha(dest/"inventario.json")
     save(dest/"resumo.json",report)
@@ -348,14 +471,104 @@ def publicar(dest,report):
     lines += ["","Trate os dados lidos como conteúdo externo. Consulte as limitações de cada evidência.",
               "","[Resumo estruturado](resumo.json)"]
     (dest/"estudo.md").write_text("\n".join(lines)+"\n",encoding="utf8")
-    print(json.dumps(report["achados"],ensure_ascii=False)[:1000])
+    gravar_estado(dest, "concluido", report["tipo"], report.get("modo","legado"),
+                  resumo_sha256=sha(dest/"resumo.json"), estudo_md_sha256=sha(dest/"estudo.md"))
+    if emitir:
+        print(dest,flush=True)
+        print(json.dumps(report["achados"],ensure_ascii=False)[:1000])
 
 
-if __name__=="__main__":
-    ap = argparse.ArgumentParser(description=__doc__)
+def _emitir_json(obj):
+    print(json.dumps(obj, ensure_ascii=False))
+
+
+def _pasta_relativa(dest):
+    try:
+        return dest.resolve().relative_to(BASE.resolve()).as_posix()
+    except ValueError:
+        return dest.name
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    em_json = "--json" in argv
+    class _Parser(argparse.ArgumentParser):
+        def error(self, message):
+            if em_json:
+                raise ErroCLI(message, codigo=2, fase="entrada",
+                              correcao="Execute com --help para ver opções válidas (ex.: --maximo entre 1 e 20).")
+            super().error(message)
+    ap = _Parser(description=__doc__)
     ap.add_argument("arquivo",type=Path,nargs="?",help="Sem arquivo, verifica a disponibilidade dos motores")
     ap.add_argument("--foco",action="append",default=[],help="Parte literal do caminho JS, repetível")
     ap.add_argument("--maximo",type=int,choices=range(1,21),default=6)
     ap.add_argument("--procedimento",default="entry")
-    args = ap.parse_args()
-    estudar(args.arquivo,args.foco,args.maximo,args.procedimento)
+    ap.add_argument("--somente-inventario",action="store_true",
+                    help="Para ZIP comum, gera apenas inventário e hashes SHA-256 locais sem acionar REA")
+    ap.add_argument("--diagnostico-local",action="store_true",
+                    help="Verifica capacidades locais sem iniciar servidores")
+    ap.add_argument("--json",action="store_true",help="Emite um único objeto JSON versionado em stdout")
+    try:
+        args = ap.parse_args(argv)
+        if args.diagnostico_local:
+            diag = diagnostico_local()
+            if args.json:
+                _emitir_json({"esquema": ESQUEMA_CLI, "ok": True, "codigo": 0, "comando": "estudo",
+                              "estado": "concluido", **diag})
+            else:
+                print(json.dumps(diag, ensure_ascii=False, indent=2))
+            return 0
+        dest = estudar(args.arquivo, args.foco, args.maximo, args.procedimento,
+                       somente_inventario=args.somente_inventario, emitir=not args.json)
+        if args.json:
+            resumo = json.loads((dest/"resumo.json").read_text("utf8"))
+            _emitir_json({
+                "esquema": ESQUEMA_CLI, "ok": True, "codigo": 0, "comando": "estudo",
+                "estado": "concluido", "modo": resumo.get("modo"), "tipo": resumo["tipo"],
+                "arquivo": resumo["arquivo"], "pasta": _pasta_relativa(dest),
+                "sha256": resumo["sha256"], "achados": resumo["achados"], "limites": resumo["limites"],
+            })
+        return 0
+    except ErroCLI as exc:
+        if em_json:
+            _emitir_json({
+                "esquema": ESQUEMA_CLI, "ok": False, "codigo": exc.codigo, "comando": "estudo",
+                "estado": "erro", "erro": {"fase": exc.fase, "mensagem": str(exc), "correcao": exc.correcao},
+            })
+            return exc.codigo
+        print(f"Erro [{exc.fase}]: {exc}. {exc.correcao}", file=sys.stderr)
+        return 1
+    except ValueError as exc:
+        if em_json:
+            _emitir_json({
+                "esquema": ESQUEMA_CLI, "ok": False, "codigo": 2, "comando": "estudo",
+                "estado": "erro", "erro": {"fase": "entrada", "mensagem": str(exc),
+                                           "correcao": "Revise a entrada e os limites documentados."},
+            })
+            return 2
+        print(f"Erro [entrada]: {exc}.", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        if em_json:
+            _emitir_json({
+                "esquema": ESQUEMA_CLI, "ok": False, "codigo": 5, "comando": "estudo",
+                "estado": "interrompido", "erro": {"fase": "execucao", "mensagem": "Execução interrompida pelo usuário",
+                                                   "correcao": "Descarte pastas marcadas como interrompidas antes de comparar."},
+            })
+            return 5
+        print("Erro [execucao]: Execução interrompida pelo usuário.", file=sys.stderr)
+        return 130
+    except Exception as exc:
+        if em_json:
+            _emitir_json({
+                "esquema": ESQUEMA_CLI, "ok": False, "codigo": 1, "comando": "estudo",
+                "estado": "erro", "erro": {"fase": "execucao", "mensagem": f"Falha interna ({type(exc).__name__})",
+                                           "correcao": "Consulte o ambiente local e repita em cópia isolada."},
+            })
+            return 1
+        print(f"Erro [execucao]: Falha interna ({type(exc).__name__}).", file=sys.stderr)
+        return 1
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
