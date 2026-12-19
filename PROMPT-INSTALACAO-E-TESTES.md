@@ -219,4 +219,4 @@ MLT (cor/probe.py e cor/depth.py), Playwright em página local e scripts CorRefs
 
 ## Atualização: Node incompatível
 
-Consulte o [procedimento de Node portátil em L:](INSTALACAO.md#node-portátil-no-windows--validação-em-19122026) e a [validação ao vivo de 19/12/2026](VALIDACAO-NODE-REA.md). Use o executável explícito via `REA_NODE` e rode o npm como `$node $npmCli ci --ignore-scripts --no-audit --no-fund`, respeitando o lock da raiz. Não confunda seleção pelo PATH com o Node efetivamente usado por `npm.cmd`.
+Consulte o [procedimento de Node portátil em L:](INSTALACAO.md#node-portátil-no-windows--validação-em-19122026) e a [validação ao vivo de 19/12/2026](VALIDACOES.md). Use o executável explícito via `REA_NODE` e rode o npm como `$node $npmCli ci --ignore-scripts --no-audit --no-fund`, respeitando o lock da raiz. Não confunda seleção pelo PATH com o Node efetivamente usado por `npm.cmd`.

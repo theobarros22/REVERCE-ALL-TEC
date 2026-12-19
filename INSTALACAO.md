@@ -144,7 +144,7 @@ A validação é independente por família. Declare “não testado” para cada
 
 ## Node portátil no Windows — validação em 19/12/2026
 
-Quando o Node global não satisfizer `engines.node`, preserve-o e selecione um executável portátil compatível. O ensaio atual e seus limites estão em [VALIDACAO-NODE-REA.md](VALIDACAO-NODE-REA.md).
+Quando o Node global não satisfizer `engines.node`, preserve-o e selecione um executável portátil compatível. O ensaio atual e seus limites estão em [VALIDACOES.md](VALIDACOES.md).
 
 Node usado: **24.24.0 Windows x64**, obtido em https://nodejs.org/dist/v24.24.0/win-x64/node.exe e conferido contra https://nodejs.org/dist/v24.24.0/SHASUMS256.txt. SHA-256: `48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e`.
 
