@@ -141,3 +141,31 @@ Para um segundo ponto de entrada no Ghidra, siga [o guia de integração](GHIDRA
 | Faltou memória ou tempo | Reduza trechos, limite módulos com `--foco` e `--maximo` e confirme se o processo anterior terminou |
 
 A validação é independente por família. Declare “não testado” para cada formato que ainda não recebeu uma amostra compatível.
+
+## Node portátil no Windows — validação em 19/12/2026
+
+Quando o Node global não satisfizer `engines.node`, preserve-o e selecione um executável portátil compatível. O ensaio atual e seus limites estão em [VALIDACAO-NODE-REA.md](VALIDACAO-NODE-REA.md).
+
+Node usado: **24.24.0 Windows x64**, obtido em https://nodejs.org/dist/v24.24.0/win-x64/node.exe e conferido contra https://nodejs.org/dist/v24.24.0/SHASUMS256.txt. SHA-256: `48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e`.
+
+Na raiz da cópia em L:, em uma sessão descartável, confira os caminhos antes de executar:
+
+```powershell
+$node = 'L:\ferramentas\node-rea\node.exe'
+$npmCli = 'C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js'
+$env:REA_NODE = $node
+$env:REA_ROOT = "$PWD\node_modules\rea-agents"
+$env:TEMP = 'L:\temp'
+$env:TMP = $env:TEMP
+$env:TMPDIR = $env:TEMP
+$env:npm_config_cache = 'L:\ferramentas\cache\npm-rea'
+rtk proxy $node --version
+rtk proxy $node $npmCli ci --ignore-scripts --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw 'Instalação incompleta' }
+rtk proxy $node $npmCli ls rea-agents --depth=0
+if ($LASTEXITCODE -ne 0) { throw 'REA não confirmado' }
+rtk proxy python -B -X utf8 testes.py --integrar
+if ($LASTEXITCODE -ne 0) { throw 'Integração falhou' }
+```
+
+Aplique também os destinos de perfil em L: do [prompt de instalação](PROMPT-INSTALACAO-E-TESTES.md), antes de iniciar o servidor. O caminho npm acima reutiliza a ferramenta existente em C:; os novos pacotes e o cache ficam em L:. `npm.cmd` pode escolher o `node.exe` ao lado dele, mesmo com outro Node no PATH. Executar `$node $npmCli` evita essa ambiguidade. O motor já oferece `REA_NODE` e inicia o servidor com `process.execPath`; não é necessário alterar o código ou o PATH global.
