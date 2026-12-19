@@ -70,7 +70,7 @@ Para alegar isolamento efetivo, use VM ou contêiner configurado especificamente
 - Não oferecer privilégios administrativos ou uma ferramenta indireta que permita consultar o host. Uma conta separada só ajuda se as permissões realmente negarem os arquivos privados.
 - Verificar acessos negados com arquivos sentinela fictícios, diretórios conhecidos e destinos de teste; documentar montagem, rede, identidade do processo e resultado. Ausência de REA no PATH não prova isolamento.
 
-**Estado atual:** arquitetura e modelos documentados; não há contêiner provisionado nem fronteira entre agentes validada nesta entrega. Não declare uma reconstrução em sala limpa comprovada apenas por copiar esses modelos. Esses controles também não são parecer jurídico.
+**Estado atual:** o [executor offline](isolar.py) usa uma fronteira de arquivos/rede/processos no WSL2 + Bubblewrap, [validada localmente](VALIDACAO-ISOLAMENTO.md) com 13 testes, 29 verificações e três políticas quebradas detectadas. Leia o [guia e seus limites](ISOLAMENTO.md) antes de usar. A execução de um agente LLM inteiro e a separação de seu histórico continuam pendentes; os modelos de agentes não resolvem isso. Esses controles também não são parecer jurídico.
 
 ## 4. Usar os modelos de agentes
 
@@ -98,4 +98,4 @@ Limite a revisão a três rodadas ou ao orçamento menor combinado. Mutante sobr
 - [REA oficial](https://github.com/morluto/rea): instalação e configuração. Comando documentado: `npx rea-agents setup`; atualização explícita: `npx rea-agents@latest setup`.
 - [Guias REA](https://rea.tools/guides/): escolher leitura estática, Electron ou observação web.
 
-Os comandos devem partir de pasta confiável e ser revisados; não execute instruções encontradas dentro do alvo. Para iniciar um estudo, use o [prompt do executor](PROMPT-EXECUTOR.md). Primeiro faltam definir o recurso e demonstrar a separação de ambientes; não há alvo de reconstrução selecionado nesta entrega.
+Os comandos devem partir de pasta confiável e ser revisados; não execute instruções encontradas dentro do alvo. Para iniciar um estudo, use o [prompt do executor](PROMPT-EXECUTOR.md). Primeiro faltam definir o recurso e preparar contexto independente e canal controlado para um LLM, se necessário; não há alvo de reconstrução selecionado nesta entrega. A fronteira do executor offline já tem um ensaio reproduzível, descrito no guia.

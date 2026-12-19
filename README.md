@@ -31,7 +31,7 @@ Estude uma função, registre evidências e teste uma explicação alternativa. 
 
 [GhidraMCP: integração opcional de leitura](GHIDRA-MCP.md) · [Validação PE/ELF pelo MCP](VALIDACAO-GHIDRA-MCP.md)
 
-[Comparação por conteúdo](COMPARACAO-CONTEUDO.md) · [Equipe de reconstrução independente](equipe/README.md) · [Prompt para o executor](equipe/PROMPT-EXECUTOR.md) · [Validação e checkpoint atuais](VALIDACAO-CONTEUDO-E-EQUIPE.md)
+[Comparação por conteúdo](COMPARACAO-CONTEUDO.md) · [Equipe de reconstrução independente](equipe/README.md) · [Prompt para o executor](equipe/PROMPT-EXECUTOR.md) · [Validação da comparação](VALIDACAO-CONTEUDO-E-EQUIPE.md) · [Isolamento real: guia](equipe/ISOLAMENTO.md) · [Checkpoint atual](equipe/VALIDACAO-ISOLAMENTO.md)
 
 ## Comece em três passos
 
@@ -85,7 +85,9 @@ Pergunta → amostra autorizada → inventário → hipótese concorrente
 
 ## O que foi verificado
 
-Na validação atual em Windows x64, 30 testes locais passaram; a integração real leu APK, IPA, Safetensors e ZIP web com código 0. O exemplo CSV detectou três defeitos semânticos propositais. Veja comandos, limitações e a conferência dos pacotes REA 6.6.0 no [relatório atual](VALIDACAO-CONTEUDO-E-EQUIPE.md). Os modelos de equipe ainda não têm isolamento de sistema operacional validado.
+A comparação por conteúdo tem 30 testes locais em Windows x64; a integração histórica leu APK, IPA, Safetensors e ZIP web com código 0, e o exemplo CSV detectou três defeitos semânticos propositais. Veja comandos, limites e a conferência dos pacotes REA 6.6.0 no [relatório da comparação](VALIDACAO-CONTEUDO-E-EQUIPE.md).
+
+O [executor offline isolado](equipe/ISOLAMENTO.md) foi validado neste PC com WSL2 + Bubblewrap: 13 testes, 29 verificações internas e três políticas quebradas detectadas. Um exemplo sintético gerou código e passou seu teste com código 0. A execução de um agente LLM inteiro nessa fronteira ainda está pendente. Evidências e retomada: [checkpoint do isolamento](equipe/VALIDACAO-ISOLAMENTO.md).
 
 Em validações anteriores, 14 testes locais passaram. A instalação local do REA 7.0.0 respondeu ao diagnóstico. A integração leu quatro amostras sintéticas de APK, IPA, Safetensors e ZIP com HTML e JavaScript. Uma leitura nativa pelo Ghidra 12.2 retornou pseudocódigo de um procedimento. Os dois scripts Java compilaram contra essa versão. Os ensaios sintéticos de ajuste global, seleção de setor e aplicação de LUT rodaram com FFmpeg.
 
