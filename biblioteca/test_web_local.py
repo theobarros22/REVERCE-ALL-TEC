@@ -148,7 +148,7 @@ class WebLocalEPomerado(unittest.TestCase):
     def test_verificar_valida_argumentos(self):
         script = RAIZ / "pomerado" / "verificar.py"
         r = subprocess.run(
-            [sys.executable, "-B", str(script), "dest", "--route", "sem-barra"],
+            [sys.executable, "-B", "-X", "utf8", str(script), "dest", "--route", "sem-barra"],
             capture_output=True, text=True, encoding="utf-8", timeout=15,
         )
         self.assertEqual(r.returncode, 2)
