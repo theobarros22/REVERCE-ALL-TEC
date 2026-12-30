@@ -29,7 +29,7 @@ ARQUIVOS_RAIZ = (
 )
 DIRETORIOS_PERMITIDOS = (
     ".github/workflows",
-    "biblioteca",
+    "biblioteca", "pomerado",
     "cor",
     "equipe",
     "ghidra",

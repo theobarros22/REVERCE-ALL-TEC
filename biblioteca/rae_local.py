@@ -69,11 +69,15 @@ def verify(result_file):
                 server.calls = 0
                 run = subprocess.run([sys.executable, "-B", client], cwd=client.parent,
                                      capture_output=True, timeout=20, check=True)
-                if server.calls != 1 or json.loads(run.stdout) != expected:
+                received = json.loads(run.stdout)
+                if server.calls != 1 or received != expected:
                     raise ValueError(f"Falha em {label}")
-                print(f"{label}: 1 GET, JSON conferido, código 0")
+                print(f"{label}: 1 GET, JSON conferido, código 0", file=sys.stderr)
+                if label == "amostra":
+                    products = received
         finally:
             server.shutdown()
+    return products
 
 
 def main():
