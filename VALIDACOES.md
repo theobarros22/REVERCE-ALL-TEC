@@ -16,6 +16,7 @@ Registro central das validações do laboratório. Cada entrada separa ambiente,
 | 2026-12-19 | PR #2 (`P1-07`) | Windows x64 + WSL2 Ubuntu (`bubblewrap 0.11.1`, `Python 3.14.4`) | 13/13 testes reais de isolamento + recusa explícita no Windows + resolução de conflito com `main` | [PR #2](https://github.com/theobarros22/REVERCE-ALL-TEC/pull/2) |
 | 2026-12-19 | PR #12 (`P2-01`, `P2-03`) | Windows x64 (`FFmpeg 9.0`) + GitHub Actions `ubuntu-24.04` / `windows-2025` | 39/39 testes (modularização + orçamento CPIO compartilhado) e piloto sintético reservado em 2 sessões de mídia + cor FFmpeg (MLT separado/pendente) | Seção abaixo |
 | 2026-12-19 | `P2-04` (`rea-agents@7.2.0`) | WSL2 Ubuntu (`Node v24.23.0`, `npm 11.21.3`, `Python 3.14.4`) + GitHub Actions `ubuntu-24.04` / `windows-2025` | Comparação controlada `7.0.0` vs `7.2.0`: `0` vulnerabilidades (`npm audit`), `npm ci` idêntico, sem regressão nos provedores exercitados | Seção abaixo |
+| 2026-12-30 | Ensaio opcional | Windows x64, Python 3.13.14 | reverse-api-engineer 0.19.0, sessão Codex, catálogo local, cliente conferido em 3 casos | [Relatório e instruções](biblioteca/RAE-LOCAL.md) |
 
 ## Comparação controlada do REA (`P2-04`, 2026-12-19)
 
