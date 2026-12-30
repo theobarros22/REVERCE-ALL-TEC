@@ -682,9 +682,10 @@ def integrar():
 
 
 def load_tests(loader, tests, pattern):
-    from biblioteca import test_exportar
+    from biblioteca import test_exportar, test_web_local
     suite = unittest.TestSuite([tests])
     suite.addTests(loader.loadTestsFromModule(test_exportar))
+    suite.addTests(loader.loadTestsFromModule(test_web_local))
     return suite
 
 

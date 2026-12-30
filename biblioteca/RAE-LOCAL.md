@@ -53,7 +53,7 @@ python -B -X utf8 $ensaio --verificar result.json
 if ($LASTEXITCODE) { throw 'Validação falhou' }
 ```
 
-O aceite exige três linhas de confirmação, uma por caso. Em caso de erro, preserve o resultado local e registre a etapa e o código de saída. Para repetir a geração, use uma pasta nova. O verificador executa o cliente revisado diretamente, sem isolamento adicional. Use apenas o resultado da própria execução.
+O aceite exige quatro linhas de confirmação, uma por caso (`amostra`, `alterado`, `vazio` e `indisponivel` com HTTP 503 recusado sem saída JSON). Em caso de erro, preserve o resultado local e registre a etapa e o código de saída. Para repetir a geração, use uma pasta nova. O verificador executa o cliente revisado diretamente, sem isolamento adicional. Use apenas o resultado da própria execução.
 
 ## Integração com o laboratório
 
@@ -63,4 +63,4 @@ O ensaio é opcional e usa um ambiente Python próprio. Para voltar ao REA, fech
 
 ## Continuidade
 
-Na próxima rodada, use uma nova pasta e repita o ensaio. Registre a versão, as chamadas observadas, a revisão do cliente e as três comparações. Se os casos passarem, acrescente um cenário de indisponibilidade HTTP no servidor fictício e confira se o cliente informa falha em vez de devolver uma lista vazia. Publique somente o resumo e o teste sintético.
+O cenário de indisponibilidade HTTP 503 foi incorporado ao verificador (`rae_local.py`) e validado contra o cliente revisado (1 GET, recusa com código 1 e stdout vazio) e em testes unitários (`biblioteca/test_web_local.py`). Na próxima rodada de geração, use uma pasta nova e registre a versão, as chamadas observadas, a revisão do cliente e as quatro comparações. Publique somente o resumo e o teste sintético.

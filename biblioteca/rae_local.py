@@ -34,6 +34,10 @@ class Catalog(BaseHTTPRequestHandler):
             body, kind = PAGE, "text/html"
         elif self.path == "/api/catalog":
             self.server.calls += 1
+            status = getattr(self.server, "status", 200)
+            if status != 200:
+                self.send_error(status)
+                return
             body, kind = json.dumps(self.server.items).encode(), "application/json"
         else:
             self.send_error(404)
@@ -61,19 +65,33 @@ def verify(result_file):
         ("alterado", [{"id": 43, "name": "Café", "price_cents": 999}]),
         ("vazio", []),
     ]
+    products = None
     with ThreadingHTTPServer(("127.0.0.1", url.port), Catalog) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             for label, expected in cases:
+                server.status = 200
                 server.items = expected
                 server.calls = 0
                 run = subprocess.run([sys.executable, "-B", client], cwd=client.parent,
                                      capture_output=True, timeout=20, check=True)
-                if server.calls != 1 or json.loads(run.stdout) != expected:
+                received = json.loads(run.stdout)
+                if server.calls != 1 or received != expected:
                     raise ValueError(f"Falha em {label}")
-                print(f"{label}: 1 GET, JSON conferido, código 0")
+                print(f"{label}: 1 GET, JSON conferido, código 0", file=sys.stderr)
+                if label == "amostra":
+                    products = received
+            server.status = 503
+            server.items = []
+            server.calls = 0
+            fail = subprocess.run([sys.executable, "-B", client], cwd=client.parent,
+                                  capture_output=True, timeout=20, check=False)
+            if server.calls != 1 or fail.returncode == 0 or fail.stdout.strip():
+                raise ValueError("Falha em indisponivel: cliente deveria recusar HTTP 503")
+            print(f"indisponivel: 1 GET, HTTP 503 recusado, código {fail.returncode}", file=sys.stderr)
         finally:
             server.shutdown()
+    return products
 
 
 def main():
