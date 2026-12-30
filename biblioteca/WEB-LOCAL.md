@@ -14,7 +14,7 @@ Use somente arquivos pequenos e revisados. Valide chaves, referências e totais 
 
 ## Ensaio combinado no Windows
 
-Prepare o [laboratório de API](RAE-LOCAL.md) e o [ambiente WSL](../pomerado/README.md). Revise o cliente e o artefato antes de executá-los. Use a distribuição Pomerado com as dependências em /opt/pom-test. O exemplo pressupõe a rota /demo e uma seção com h2#etapas e oito h3. Use a rota e o identificador do artefato real. O JSON de referência precisa conter titulo e etapas em ordem, obtidos de maneira independente.
+Prepare o [laboratório de API](RAE-LOCAL.md) e o [ambiente WSL](../pomerado/README.md). Revise o cliente e o artefato antes de executá-los. Use a distribuição Pomerado com as dependências em /opt/pom-test. O comando aceita `--heading ID` (para `h2#ID`) ou `--section ID` (para `section#ID`), rota raiz `/` ou subrota e qualquer quantidade positiva de etapas definidas no JSON de referência. Todos os caminhos precisam estar em discos de dados fora de `C:`. O JSON de referência precisa conter `titulo` e `etapas` em ordem, obtidos de maneira independente.
 
 ~~~powershell
 $env:TEMP = 'L:\DADOS\tmp'
@@ -26,18 +26,17 @@ $d = 'L:\DADOS\pomerado-integrations'
 python -B -X utf8 biblioteca/web_local.py L:\DADOS\rae-lab\result.json "$d\artefato-revisado" "$d\pagina.html" "$d\expected.json" --route /demo --heading etapas
 ~~~
 
-A saída JSON contém pagina e api_catalogo_sintetico. Diagnósticos seguem para stderr. O cliente consulta somente o servidor local de teste. O replay usa os artefatos anteriores e dispensa o modelo. Mantenha entradas e saídas privadas.
+A saída JSON contém `pagina` e `api_catalogo_sintetico`. Diagnósticos seguem para `stderr`. O cliente consulta somente o servidor local de teste (incluindo o caso de erro HTTP 503). O replay usa artefatos revisados e dispensa o modelo. Mantenha entradas e saídas privadas.
 
 ## Evidências
 
-- Windows e WSL2. O artefato de leitura retornou título e oito itens iguais à referência. O controle com textos novos passou. A página com sete itens terminou com código 1 esperado.
-- O cliente local fez um GET por caso. Amostra com dois produtos, item alterado e lista vazia coincidiram integralmente. A execução conjunta terminou com código 0.
-- A suíte local passou em 40 testes após incluir a pasta Pomerado na distribuição. Uma execução anterior também excedeu o prazo de um teste. A repetição isolada da suíte passou com o limite original.
-- O mint com o adaptador revisado ainda precisa de uma execução bem-sucedida. O ensaio reutilizou a versão anterior do artefato. A cobertura de API se limita ao catálogo sintético.
+- Windows e WSL2 (clone em `H:` e dados em `L:`): validado em dois esquemas independentes — página com `h2#como-funciona` (8 etapas, controle alterado aprovado, 7 etapas recusadas com código 1) e segunda página HTML local em pasta privada com rota `/` e `section#oferta` (11 etapas, controle alterado aprovado, 10 etapas recusadas com código 1).
+- O cliente local fez 1 GET por caso nos quatro cenários: amostra com dois produtos, item alterado, lista vazia e HTTP 503 recusado (código 1 sem saída JSON). Ambas as execuções conjuntas terminaram com código 0.
+- A suíte local cobre `tabela_local.py`, `rae_local.py` (incluindo HTTP 503), `web_local.py` (discos de dados fora de `C:`), `pomerado/verificar.py` e o parser de eventos/erros de `pomerado/adapter.mjs`.
+- Causa raiz do erro no mint anterior identificada: o CLI do Codex está autenticado, mas atingiu o limite de uso da conta ChatGPT na janela da rodada. O adaptador (`pomerado/adapter.mjs`) foi corrigido para reportar explicitamente `Limite de uso do Codex atingido` em vez de mascarar a causa com código 1 genérico. O novo mint ao vivo segue pendente apenas da liberação de cota do Codex.
 
 ## Próxima ação para o agente
 
-1. Reproduza a verificação e guarde os resultados locais. Para outra página, identifique o esquema e construa uma referência independente. Compare uma entrada válida, uma alterada e outra incompleta.
-2. Para um novo mint, confirme o login do Codex e use uma pasta inédita com dados fictícios. Faça a revisão antes do replay. Registre o código de saída e o primeiro erro saneado.
-3. Para uma API própria, use uma amostra local com contrato conhecido. Registre método, campos, casos vazios e erros. Mantenha os dados da página e os dados do laboratório associados às suas fontes.
-4. Rode a suíte e verifique o pacote portátil. Deixe o REA independente. Registre versão, comandos, divergências, limites e próximo passo no checkpoint.
+1. Após a liberação de cota do Codex (`codex login status` + chamada simples), execute `pomerado/verificar.py <destino-novo> --mint` em pasta inédita com dados fictícios, revise o artefato gerado e repita o replay.
+2. Para uma API própria, use uma amostra local com contrato conhecido. Registre método, campos, casos vazios e erros. Mantenha os dados da página e os dados do laboratório associados às suas fontes.
+3. Rode a suíte completa (`python -B -X utf8 testes.py -v`) e verifique o pacote portátil. Deixe o REA independente.
