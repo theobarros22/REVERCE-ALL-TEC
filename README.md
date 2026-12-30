@@ -39,6 +39,8 @@ Estude uma função, registre evidências e teste uma explicação alternativa. 
 2. Na raiz da cópia local, com Python 3.14, rode `python -B -X utf8 testes.py -v`. A suíte local usa amostras sintéticas e dispensa acesso à rede.
 3. Siga [a instalação por capacidade](INSTALACAO.md). Para análise assistida por REA, instale a dependência, confira o diagnóstico e valide um arquivo da família desejada.
 
+Para leitura de HTML em WSL, veja [Pomerado opcional](pomerado/README.md).
+
 ### Exemplo mínimo: comparar dois ZIPs sem Node nem REA
 
 ```sh
